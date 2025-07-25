@@ -1,5 +1,5 @@
 import { prisma } from './prisma';
-import { grammarPoints, GrammarPoint, JLPTLevel } from '@/data/grammarPoints';
+import { grammarPoints, JLPTLevel } from '@/data/grammarPoints';
 
 export interface UserLearningProfile {
   userId: string;
@@ -56,7 +56,7 @@ export async function getUserLearningProfile(userId: string): Promise<UserLearni
 }
 
 export function selectAdaptiveGrammarPoints(profile: UserLearningProfile): string[] {
-  const { overallLevel, weakGrammarPoints, strongGrammarPoints, jlptEstimate } = profile;
+  const { weakGrammarPoints, strongGrammarPoints, jlptEstimate } = profile;
 
   // Filter grammar points by JLPT level appropriateness
   const appropriateGrammarPoints = grammarPoints.filter(gp => {

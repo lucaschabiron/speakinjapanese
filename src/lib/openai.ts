@@ -86,7 +86,7 @@ Respond in JSON format:
       difficulty: parsed.difficulty || 5,
       expectedTranslations: parsed.expectedTranslations || []
     };
-  } catch (error) {
+  } catch {
     console.error('Failed to parse AI response:', content);
     
     // Retry with stricter prompt
@@ -128,7 +128,7 @@ Respond in JSON format:
         difficulty: retryParsed.difficulty || 5,
         expectedTranslations: retryParsed.expectedTranslations || []
       };
-    } catch (retryError) {
+    } catch {
       console.error('Retry also failed:', retryContent);
       // Fallback response
       return {
@@ -227,7 +227,7 @@ Be encouraging and focus on Japanese language learning. Don't penalize heavily f
       grammarFeedback: parsed.grammarFeedback || [],
       suggestions: parsed.suggestions || []
     };
-  } catch (error) {
+  } catch {
     console.error('Failed to parse correction response:', content);
     
     // Retry with stricter prompt
@@ -272,13 +272,13 @@ Translation: "${request.userTranslation}"`
         grammarFeedback: retryParsed.grammarFeedback || [],
         suggestions: retryParsed.suggestions || []
       };
-    } catch (retryError) {
+    } catch {
       console.error('Correction retry also failed:', retryContent);
       // Fallback response
       return {
         accuracyScore: 0.5,
         feedback: 'Your translation has been noted. Keep practicing!',
-        correctedVersion: null,
+        correctedVersion: undefined,
         grammarFeedback: [],
         suggestions: ['Continue practicing Japanese translations']
       };

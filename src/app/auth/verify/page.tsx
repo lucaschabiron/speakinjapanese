@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 
-export default function VerifyMagicLink() {
+function VerifyContent() {
   const [status, setStatus] = useState<'verifying' | 'success' | 'error'>('verifying');
   const [message, setMessage] = useState('');
   const searchParams = useSearchParams();
@@ -45,7 +45,7 @@ export default function VerifyMagicLink() {
           setStatus('error');
           setMessage(error.error || 'Failed to verify magic link');
         }
-      } catch (error) {
+      } catch {
         setStatus('error');
         setMessage('An error occurred while verifying the link');
       }
@@ -99,5 +99,17 @@ export default function VerifyMagicLink() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function VerifyMagicLink() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+      </div>
+    }>
+      <VerifyContent />
+    </Suspense>
   );
 }

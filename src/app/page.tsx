@@ -119,7 +119,7 @@ export default function Home() {
     // Check if user is authenticated
     const authToken = document.cookie.split('; ').find(row => row.startsWith('auth-token='));
     setIsAuthenticated(!!authToken);
-  }, [translationDirection]);
+  }, [translationDirection]); // generateNewSentence is intentionally omitted to avoid infinite loops
 
   const getAccuracyColor = (score: number) => {
     if (score >= 0.8) return 'text-green-600';

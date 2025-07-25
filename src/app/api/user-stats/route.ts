@@ -28,10 +28,7 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' }
     });
 
-    // Get user's grammar mastery
-    const grammarMastery = await prisma.grammarMastery.findMany({
-      where: { userId }
-    });
+    // Note: Grammar mastery data is available for future features
 
     // Calculate statistics
     const totalAttempts = attempts.length;

@@ -27,8 +27,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Check rate limit
-    const rateLimitConfig = getRateLimit(userId);
-    const identifier = getRateLimitIdentifier(request, userId);
+    const rateLimitConfig = getRateLimit(userId || undefined);
+    const identifier = getRateLimitIdentifier(request, userId || undefined);
     const rateLimitResult = checkRateLimit(identifier, rateLimitConfig);
 
     if (!rateLimitResult.allowed) {
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
         const profile = await getUserLearningProfile(userId);
         targetGrammarPoints = selectAdaptiveGrammarPoints(profile);
         userLevel = profile.overallLevel;
-      } catch (error) {
+      } catch {
         console.log('Failed to get adaptive grammar points, using defaults');
         // Fall back to defaults if adaptive learning fails
         targetGrammarPoints = ['particle_wa', 'present_tense', 'desu_dearu'];

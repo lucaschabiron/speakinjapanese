@@ -35,7 +35,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         const errorData = await response.json();
         setError(errorData.error || 'Failed to send magic link');
       }
-    } catch (error) {
+    } catch {
       setError('An error occurred. Please try again.');
     } finally {
       setLoading(false);
@@ -75,7 +75,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
               </svg>
             </div>
             <p className="text-gray-600 mb-4">
-              We've sent a magic link to <strong>{email}</strong>
+              We&apos;ve sent a magic link to <strong>{email}</strong>
             </p>
             <p className="text-sm text-gray-500 mb-6">
               Click the link in your email to sign in. The link will expire in 15 minutes.
@@ -120,7 +120,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             </button>
 
             <p className="text-xs text-gray-500 mt-4 text-center">
-              We'll send you a secure link to sign in without a password.
+              We&apos;ll send you a secure link to sign in without a password.
             </p>
           </form>
         )}

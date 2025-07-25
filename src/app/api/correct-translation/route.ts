@@ -33,8 +33,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Check rate limit (same limits as sentence generation)
-    const rateLimitConfig = getRateLimit(userId);
-    const identifier = getRateLimitIdentifier(request, userId);
+    const rateLimitConfig = getRateLimit(userId || undefined);
+    const identifier = getRateLimitIdentifier(request, userId || undefined);
     const rateLimitResult = checkRateLimit(identifier, rateLimitConfig);
 
     if (!rateLimitResult.allowed) {
