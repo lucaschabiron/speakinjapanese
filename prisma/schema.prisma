@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // User profile data
+  overallLevel   Int    @default(0) // 0-100 scale
+  jlptEstimate   String @default("N5") // N5, N4, N3, N2, N1
+  
+  // Relations
+  sessions        Session[]
+  grammarMastery  GrammarMastery[]
+  practiceAttempts PracticeAttempt[]
+  
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("sessions")
+}
+
+model GrammarMastery {
+  id             String @id @default(cuid())
+  userId         String
+  grammarPointId String
+  
+  // Performance tracking
+  accuracy       Float    @default(0.0) // 0.0 - 1.0
+  attempts       Int      @default(0)
+  masteryLevel   Int      @default(0)   // 0-100
+  lastPracticed  DateTime @default(now())
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, grammarPointId])
+  @@map("grammar_mastery")
+}
+
+model PracticeAttempt {
+  id               String   @id @default(cuid())
+  userId           String
+  createdAt        DateTime @default(now())
+  
+  // Practice session data
+  originalText     String
+  originalLanguage String   // "ja" or "en"
+  targetLanguage   String   // "en" or "ja"
+  userTranslation  String
+  
+  // AI feedback
+  aiFeedback       String
+  accuracyScore    Float    // 0.0 - 1.0
+  correctedVersion String?
+  
+  // Grammar points involved
+  grammarPointsUsed String[] // Array of grammar point IDs
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("practice_attempts")
+}
