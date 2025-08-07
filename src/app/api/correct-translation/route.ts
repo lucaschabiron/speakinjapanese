@@ -1,31 +1,40 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { correctTranslation } from '@/lib/openai';
-import { grammarPoints } from '@/data/grammarPoints';
-import { validateAuthSession } from '@/lib/auth';
-import { updateUserProgress } from '@/lib/adaptive';
-import { prisma } from '@/lib/prisma';
-import { checkRateLimit, getRateLimit, getRateLimitIdentifier } from '@/lib/rate-limit';
+import { NextRequest, NextResponse } from "next/server";
+import { correctTranslation } from "@/lib/openai";
+import { grammarPoints } from "@/data/grammarPoints";
+import { validateAuthSession } from "@/lib/auth";
+import { updateUserProgress } from "@/lib/adaptive";
+import { prisma } from "@/lib/prisma";
+import {
+  checkRateLimit,
+  getRateLimit,
+  getRateLimitIdentifier,
+} from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { 
-      originalText, 
-      originalLanguage, 
-      userTranslation, 
-      targetLanguage, 
-      grammarPointsUsed 
+    const {
+      originalText,
+      originalLanguage,
+      userTranslation,
+      targetLanguage,
+      grammarPointsUsed,
     } = body;
 
-    if (!originalText || !originalLanguage || !userTranslation || !targetLanguage) {
+    if (
+      !originalText ||
+      !originalLanguage ||
+      !userTranslation ||
+      !targetLanguage
+    ) {
       return NextResponse.json(
-        { error: 'Missing required parameters' },
+        { error: "Missing required parameters" },
         { status: 400 }
       );
     }
 
     // Try to get authenticated user for progress tracking
-    const authToken = request.cookies.get('auth-token')?.value;
+    const authToken = request.cookies.get("auth-token")?.value;
     let userId: string | null = null;
 
     if (authToken) {
@@ -40,20 +49,24 @@ export async function POST(request: NextRequest) {
     if (!rateLimitResult.allowed) {
       const resetDate = new Date(rateLimitResult.resetTime);
       return NextResponse.json(
-        { 
-          error: 'Rate limit exceeded', 
-          message: userId 
-            ? `You can make ${rateLimitConfig.maxRequests} requests per hour. Try again after ${resetDate.toLocaleTimeString()}.`
-            : `Free users can make ${rateLimitConfig.maxRequests} requests per hour. Sign in for higher limits. Try again after ${resetDate.toLocaleTimeString()}.`,
-          resetTime: rateLimitResult.resetTime 
+        {
+          error: "Rate limit exceeded",
+          message: userId
+            ? `You can make ${
+                rateLimitConfig.maxRequests
+              } requests per hour. Try again after ${resetDate.toLocaleTimeString()}.`
+            : `Free users can make ${
+                rateLimitConfig.maxRequests
+              } requests per hour. Sign in for higher limits. Try again after ${resetDate.toLocaleTimeString()}.`,
+          resetTime: rateLimitResult.resetTime,
         },
-        { 
+        {
           status: 429,
           headers: {
-            'X-RateLimit-Limit': rateLimitConfig.maxRequests.toString(),
-            'X-RateLimit-Remaining': rateLimitResult.remaining.toString(),
-            'X-RateLimit-Reset': rateLimitResult.resetTime.toString(),
-          }
+            "X-RateLimit-Limit": rateLimitConfig.maxRequests.toString(),
+            "X-RateLimit-Remaining": rateLimitResult.remaining.toString(),
+            "X-RateLimit-Reset": rateLimitResult.resetTime.toString(),
+          },
         }
       );
     }
@@ -64,10 +77,9 @@ export async function POST(request: NextRequest) {
         originalLanguage,
         userTranslation,
         targetLanguage,
-        grammarPointsUsed: grammarPointsUsed || []
+        grammarPointsUsed: grammarPointsUsed || [],
       },
-      grammarPoints,
-      !!userId // Pass authentication status
+      grammarPoints
     );
 
     // Update user progress if authenticated
@@ -84,32 +96,45 @@ export async function POST(request: NextRequest) {
             accuracyScore: correction.accuracyScore,
             correctedVersion: correction.correctedVersion,
             grammarPointsUsed: grammarPointsUsed || [],
-            targetLanguage
-          }
+            targetLanguage,
+          },
         });
 
         // Update grammar mastery
         if (grammarPointsUsed && grammarPointsUsed.length > 0) {
-          await updateUserProgress(userId, grammarPointsUsed, correction.accuracyScore);
+          await updateUserProgress(
+            userId,
+            grammarPointsUsed,
+            correction.accuracyScore
+          );
         }
       } catch (error) {
-        console.error('Error updating user progress:', error);
+        console.error("Error updating user progress:", error);
         // Don't fail the request if progress tracking fails
       }
     }
 
     const response = NextResponse.json(correction);
-    
+
     // Add rate limit headers to successful responses
-    response.headers.set('X-RateLimit-Limit', rateLimitConfig.maxRequests.toString());
-    response.headers.set('X-RateLimit-Remaining', rateLimitResult.remaining.toString());
-    response.headers.set('X-RateLimit-Reset', rateLimitResult.resetTime.toString());
-    
+    response.headers.set(
+      "X-RateLimit-Limit",
+      rateLimitConfig.maxRequests.toString()
+    );
+    response.headers.set(
+      "X-RateLimit-Remaining",
+      rateLimitResult.remaining.toString()
+    );
+    response.headers.set(
+      "X-RateLimit-Reset",
+      rateLimitResult.resetTime.toString()
+    );
+
     return response;
   } catch (error) {
-    console.error('Error correcting translation:', error);
+    console.error("Error correcting translation:", error);
     return NextResponse.json(
-      { error: 'Failed to correct translation' },
+      { error: "Failed to correct translation" },
       { status: 500 }
     );
   }

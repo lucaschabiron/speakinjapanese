@@ -12,6 +12,8 @@ interface GeneratedSentence {
   grammarPointsUsed: string[];
   difficulty: number;
   expectedTranslations: string[];
+  topic?: string;
+  hints?: string[];
 }
 
 interface TranslationCorrection {
@@ -297,18 +299,43 @@ export default function Home() {
         {/* Current Sentence or Loading State */}
         {!rateLimitError && (
           <div className="mb-8">
-            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-100 dark:border-blue-800 rounded-xl p-8 text-center transition-all duration-300">
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-100 dark:border-blue-800 rounded-xl p-8 transition-all duration-300">
               {currentSentence ? (
                 <>
-                  <p className="text-2xl mb-3 font-medium text-gray-800 dark:text-gray-200 leading-relaxed">
-                    {currentSentence.text}
-                  </p>
-                  <p className="text-sm text-gray-600 dark:text-gray-400 font-medium">
-                    Translate to{" "}
-                    {translationDirection === "jp-to-en"
-                      ? "English"
-                      : "Japanese"}
-                  </p>
+                  <div className="flex items-start justify-between gap-4 mb-3">
+                    <p className="text-2xl font-medium text-gray-800 dark:text-gray-200 leading-relaxed flex-1">
+                      {currentSentence.text}
+                    </p>
+                    {currentSentence.topic && (
+                      <span className="shrink-0 text-xs px-2 py-1 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-200 dark:border-blue-700">
+                        {currentSentence.topic}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400 font-medium">
+                    <span>
+                      Translate to{" "}
+                      {translationDirection === "jp-to-en"
+                        ? "English"
+                        : "Japanese"}
+                    </span>
+                    <span className="text-xs">
+                      Difficulty: {currentSentence.difficulty}/10
+                    </span>
+                  </div>
+                  {currentSentence.hints &&
+                    currentSentence.hints.length > 0 && (
+                      <div className="mt-3 text-left">
+                        <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                          Hints:
+                        </p>
+                        <ul className="list-disc list-inside text-xs text-gray-700 dark:text-gray-300 space-y-0.5">
+                          {currentSentence.hints.slice(0, 3).map((h, i) => (
+                            <li key={i}>{h}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                 </>
               ) : loading ? (
                 <>
@@ -341,8 +368,16 @@ export default function Home() {
                 }
               }}
             />
-            <div className="mt-2 text-xs text-gray-500 dark:text-gray-400 text-right">
-              Cmd/Ctrl + Enter to submit
+            <div className="mt-2 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+              {currentSentence?.expectedTranslations?.length ? (
+                <span>
+                  Expected variants:{" "}
+                  {currentSentence.expectedTranslations.length}
+                </span>
+              ) : (
+                <span />
+              )}
+              <span>Cmd/Ctrl + Enter to submit</span>
             </div>
             <div className="flex justify-center mt-4">
               <button
@@ -363,29 +398,53 @@ export default function Home() {
               <h3 className="text-lg font-medium text-gray-800 dark:text-gray-200">
                 Feedback
               </h3>
-              <div
-                className={`font-bold ${getAccuracyColor(
-                  feedback.accuracyScore
-                )}`}
-              >
-                {getAccuracyLabel(feedback.accuracyScore)} (
-                {Math.round(feedback.accuracyScore * 100)}%)
+              <div className="flex items-center gap-3">
+                <div className="text-xs text-gray-500 dark:text-gray-400">
+                  Score
+                </div>
+                <div className="w-28 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-green-600"
+                    style={{
+                      width: `${Math.round(feedback.accuracyScore * 100)}%`,
+                    }}
+                  />
+                </div>
+                <div
+                  className={`font-bold ${getAccuracyColor(
+                    feedback.accuracyScore
+                  )}`}
+                >
+                  {getAccuracyLabel(feedback.accuracyScore)}
+                </div>
               </div>
             </div>
 
             <div className="space-y-4">
-              <div>
-                <p className="text-gray-800 dark:text-gray-200 leading-relaxed">
+              <div className="grid gap-3">
+                <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
                   {feedback.feedback}
-                </p>
+                </div>
+                {feedback.grammarFeedback?.length > 0 && (
+                  <div>
+                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
+                      Grammar notes
+                    </p>
+                    <ul className="list-disc list-inside text-sm text-gray-800 dark:text-gray-200 space-y-0.5">
+                      {feedback.grammarFeedback.slice(0, 5).map((g, i) => (
+                        <li key={i}>{g}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               {feedback.correctedVersion && (
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-gray-100 mb-1">
-                    Suggested improvement:
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
+                    Suggested improvement
                   </p>
-                  <p className="text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-900/30 p-3 rounded border-l-4 border-green-400 dark:border-green-500">
+                  <p className="text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-900/30 p-3 rounded border border-green-200 dark:border-green-800">
                     {feedback.correctedVersion}
                   </p>
                 </div>
@@ -393,8 +452,8 @@ export default function Home() {
 
               {feedback.suggestions.length > 0 && (
                 <div>
-                  <p className="font-medium text-gray-900 dark:text-gray-100 mb-2">
-                    Tips:
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
+                    Actionable tips
                   </p>
                   <ul className="list-disc list-inside space-y-1 text-gray-800 dark:text-gray-200">
                     {feedback.suggestions.map((suggestion, index) => (
