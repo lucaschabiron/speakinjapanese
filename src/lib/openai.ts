@@ -129,7 +129,6 @@ Constraints:
       },
       { role: "user", content: prompt },
     ],
-    temperature: 0.9,
     max_output_tokens: 500,
     reasoning: { effort: "low" },
   });
@@ -244,7 +243,6 @@ Be encouraging and focus on Japanese language learning. Don't penalize heavily f
       },
       { role: "user", content: prompt },
     ],
-    temperature: 0.2,
     max_output_tokens: 600,
     reasoning: { effort: "low" },
   });
