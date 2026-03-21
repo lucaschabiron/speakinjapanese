@@ -291,6 +291,7 @@ Grammar points involved: ${grammarContext}
 Score from 0 to 1 for overall accuracy, meaning, grammar, and naturalness.
 Return 1 to 3 strengths describing what the learner got right before focusing on mistakes.
 Keep grammarFeedback and suggestions short, concrete, and actionable.
+If the target language is English, do not over-penalize small English mistakes that do not change the learner's understanding of the Japanese sentence. Focus on whether the Japanese meaning, tense, relationships, and nuance were understood.
 For EN->JP, accept valid variation generously: kana-only answers, small word-order differences, and alternate but natural phrasing should not be over-penalized.
 Keep feedback concise: 1 or 2 short sentences max.
 Focus on meaning first, then grammar accuracy and naturalness. Return only schema data.`;
@@ -299,7 +300,7 @@ Focus on meaning first, then grammar accuracy and naturalness. Return only schem
     const parsed = await createStructuredResponse<CorrectionPayload>({
       task: "correction",
       instructions:
-        "You are a Japanese teacher. Give specific, constructive feedback and follow the schema exactly.",
+        "You are a Japanese teacher. Judge Japanese understanding first. Minor English style or grammar issues should not be treated as important mistakes unless they change the meaning. Give specific, constructive feedback and follow the schema exactly.",
       input: prompt,
       schemaName: "translation_correction",
       schema: correctionSchema,

@@ -9,6 +9,7 @@ import {
   getRateLimit,
   getRateLimitIdentifier,
 } from "@/lib/rate-limit";
+import { computeAttemptXP } from "@/lib/progression";
 
 export async function POST(request: NextRequest) {
   try {
@@ -84,9 +85,20 @@ export async function POST(request: NextRequest) {
       grammarPoints
     );
 
+    const responsePayload: Record<string, unknown> = { ...correction };
+
     // Update user progress if authenticated
     if (userId) {
       try {
+        const masteryBefore = grammarPointsUsed?.length
+          ? await prisma.grammarMastery.findMany({
+              where: {
+                userId,
+                grammarPointId: { in: grammarPointsUsed },
+              },
+            })
+          : [];
+
         // Save practice attempt
         await prisma.practiceAttempt.create({
           data: {
@@ -110,13 +122,49 @@ export async function POST(request: NextRequest) {
             correction.accuracyScore
           );
         }
+
+        const masteryAfter = grammarPointsUsed?.length
+          ? await prisma.grammarMastery.findMany({
+              where: {
+                userId,
+                grammarPointId: { in: grammarPointsUsed },
+              },
+            })
+          : [];
+
+        const beforeMap = new Map(
+          masteryBefore.map((entry) => [entry.grammarPointId, entry.masteryLevel])
+        );
+
+        const masteryChanges = masteryAfter
+          .map((entry) => {
+            const before = beforeMap.get(entry.grammarPointId) ?? 0;
+            const delta = entry.masteryLevel - before;
+            const grammarPoint = grammarPoints.find(
+              (point) => point.id === entry.grammarPointId
+            );
+
+            return {
+              id: entry.grammarPointId,
+              name: grammarPoint?.name ?? entry.grammarPointId,
+              delta,
+              masteryLevel: entry.masteryLevel,
+            };
+          })
+          .filter((entry) => entry.delta !== 0)
+          .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+        responsePayload.progressUpdate = {
+          xpGain: computeAttemptXP({ accuracy: correction.accuracyScore }),
+          masteryChanges: masteryChanges.slice(0, 3),
+        };
       } catch (error) {
         console.error("Error updating user progress:", error);
         // Don't fail the request if progress tracking fails
       }
     }
 
-    const response = NextResponse.json(correction);
+    const response = NextResponse.json(responsePayload);
 
     // Add rate limit headers to successful responses
     response.headers.set(
