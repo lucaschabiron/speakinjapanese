@@ -663,12 +663,16 @@ export default function Home() {
         )}
 
         {/* Translation Input */}
-        {currentSentence && !showFeedback && !rateLimitError && (
+        {currentSentence && !rateLimitError && (
           <div className="mb-6">
             <textarea
               value={userTranslation}
               onChange={(e) => setUserTranslation(e.target.value)}
-              placeholder="Enter your translation..."
+              placeholder={
+                showFeedback
+                  ? "Revise your translation and submit again..."
+                  : "Enter your translation..."
+              }
               className="w-full p-4 border border-gray-200 dark:border-gray-600 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-800 dark:text-gray-200 bg-gray-50/50 dark:bg-gray-700/50"
               rows={3}
               disabled={loading}
@@ -680,20 +684,29 @@ export default function Home() {
               }}
             />
             <div className="mt-2 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-              {currentSentence?.expectedTranslations?.length ? (
-                <span>Multiple phrasings accepted</span>
-              ) : (
-                <span />
-              )}
+              <span>
+                {translationDirection === "en-to-jp"
+                  ? "Kana and kanji are both okay. Multiple phrasings accepted."
+                  : "Multiple phrasings accepted."}
+              </span>
               <span>Cmd/Ctrl + Enter to submit</span>
             </div>
+            {showFeedback && (
+              <div className="mt-2 text-xs text-gray-500 dark:text-gray-400">
+                Update your answer to apply the feedback, or move on to a new sentence.
+              </div>
+            )}
             <div className="flex justify-center mt-4">
               <button
                 onClick={submitTranslation}
                 disabled={!userTranslation.trim() || loading}
                 className="px-8 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium shadow-lg hover:shadow-xl"
               >
-                {loading ? "Checking..." : "Submit Translation"}
+                {loading
+                  ? "Checking..."
+                  : showFeedback
+                    ? "Resubmit Translation"
+                    : "Submit Translation"}
               </button>
             </div>
           </div>
@@ -831,15 +844,6 @@ export default function Home() {
 
         {/* Next Sentence Button */}
         <div className="flex justify-center">
-          {showFeedback && (
-            <button
-              onClick={() => setShowFeedback(false)}
-              disabled={loading}
-              className="mr-3 px-6 py-3 bg-white text-gray-800 border border-gray-200 rounded-xl hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium shadow-sm dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600"
-            >
-              Try Again
-            </button>
-          )}
           <button
             onClick={generateNewSentence}
             disabled={loading}
