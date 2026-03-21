@@ -4,18 +4,47 @@ function getAppUrl(): string {
   return process.env.APP_URL ?? process.env.NEXTAUTH_URL ?? 'http://localhost:3000';
 }
 
-const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_SERVER_HOST,
-  port: parseInt(process.env.EMAIL_SERVER_PORT || '587'),
-  secure: false,
-  auth: {
-    user: process.env.EMAIL_SERVER_USER,
-    pass: process.env.EMAIL_SERVER_PASSWORD,
-  },
-});
+function hasEmailConfig(): boolean {
+  return Boolean(
+    process.env.EMAIL_SERVER_HOST &&
+      process.env.EMAIL_SERVER_PORT &&
+      process.env.EMAIL_SERVER_USER &&
+      process.env.EMAIL_SERVER_PASSWORD &&
+      process.env.EMAIL_FROM
+  );
+}
 
-export async function sendMagicLink(email: string, token: string): Promise<void> {
+function createTransporter() {
+  return nodemailer.createTransport({
+    host: process.env.EMAIL_SERVER_HOST,
+    port: parseInt(process.env.EMAIL_SERVER_PORT || '587'),
+    secure: false,
+    auth: {
+      user: process.env.EMAIL_SERVER_USER,
+      pass: process.env.EMAIL_SERVER_PASSWORD,
+    },
+  });
+}
+
+export type MagicLinkDelivery = {
+  delivery: 'email' | 'preview';
+  previewUrl?: string;
+};
+
+export async function sendMagicLink(email: string, token: string): Promise<MagicLinkDelivery> {
   const magicLinkUrl = `${getAppUrl()}/auth/verify?token=${token}`;
+
+  if (!hasEmailConfig()) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Email is not configured');
+    }
+
+    console.info(`[auth] magic link preview for ${email}: ${magicLinkUrl}`);
+    return {
+      delivery: 'preview',
+      previewUrl: magicLinkUrl,
+    };
+  }
 
   const mailOptions = {
     from: process.env.EMAIL_FROM,
@@ -61,7 +90,9 @@ export async function sendMagicLink(email: string, token: string): Promise<void>
   };
 
   try {
+    const transporter = createTransporter();
     await transporter.sendMail(mailOptions);
+    return { delivery: 'email' };
   } catch (error) {
     console.error('Error sending magic link email:', error);
     throw new Error('Failed to send magic link email');

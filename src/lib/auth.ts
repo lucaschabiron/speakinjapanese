@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import { SessionType } from '@prisma/client';
 import type { ResponseCookie } from 'next/dist/compiled/@edge-runtime/cookies';
 import { prisma } from './prisma';
-import { sendMagicLink } from './email';
+import { sendMagicLink, type MagicLinkDelivery } from './email';
 
 export const AUTH_COOKIE_NAME = 'auth-token';
 export const AUTH_SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
@@ -23,7 +23,7 @@ export async function generateMagicLinkToken(): Promise<string> {
   return randomBytes(32).toString('hex');
 }
 
-export async function createMagicLinkSession(email: string): Promise<string> {
+export async function createMagicLinkSession(email: string): Promise<MagicLinkDelivery> {
   const token = await generateMagicLinkToken();
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
 
@@ -49,9 +49,7 @@ export async function createMagicLinkSession(email: string): Promise<string> {
   });
 
   // Send magic link email
-  await sendMagicLink(email, token);
-
-  return token;
+  return sendMagicLink(email, token);
 }
 
 export async function exchangeMagicLinkForAuthToken(

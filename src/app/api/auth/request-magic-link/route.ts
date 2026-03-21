@@ -12,10 +12,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await createMagicLinkSession(email.toLowerCase().trim());
+    const delivery = await createMagicLinkSession(email.toLowerCase().trim());
 
     return NextResponse.json({
-      message: 'Magic link sent to your email'
+      message:
+        delivery.delivery === 'preview'
+          ? 'Magic link generated for local development'
+          : 'Magic link sent to your email',
+      previewUrl: delivery.previewUrl,
     });
   } catch (error) {
     console.error('Error creating magic link:', error);

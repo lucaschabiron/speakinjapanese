@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { toKana } from "wanakana";
 import AuthModal from "@/components/AuthModal";
 import { ModeToggle } from "@/components/theme-toggle";
-import { GrammarSelector } from "@/components/GrammarSelector";
 import { ProfileModal } from "@/components/ProfileModal";
 import { getGrammarPointById } from "@/data/grammarPoints";
 import {
@@ -59,11 +58,12 @@ export default function Home() {
   const feedbackRef = useRef<HTMLDivElement | null>(null);
   const [currentSentence, setCurrentSentence] =
     useState<GeneratedSentence | null>(null);
+  const [prefetchedSentence, setPrefetchedSentence] =
+    useState<GeneratedSentence | null>(null);
   const [userTranslation, setUserTranslation] = useState("");
   const [feedback, setFeedback] = useState<TranslationCorrection | null>(null);
   const [previousFeedback, setPreviousFeedback] =
     useState<TranslationCorrection | null>(null);
-  const [submittedTranslation, setSubmittedTranslation] = useState("");
   const [translationDirection, setTranslationDirection] = useState<
     "jp-to-en" | "en-to-jp"
   >("jp-to-en");
@@ -71,11 +71,6 @@ export default function Home() {
   const [showFeedback, setShowFeedback] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [selectedGrammarPoints, setSelectedGrammarPoints] = useState<string[]>(
-    []
-  );
-  const [showGrammarSelector, setShowGrammarSelector] = useState(false);
-  const [useManualSelection, setUseManualSelection] = useState(false);
   const [rateLimitError, setRateLimitError] = useState<string | null>(null);
   const [appError, setAppError] = useState<string | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -100,44 +95,70 @@ export default function Home() {
   const [placementRecommended, setPlacementRecommended] = useState<PlacementResult | null>(null);
   const [isComposingJapanese, setIsComposingJapanese] = useState(false);
 
+  const requestSentence = useCallback(async () => {
+    const response = await fetch("/api/generate-sentence", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        userLevel: startingPoint.level,
+        translationDirection,
+      }),
+    });
+
+    if (response.ok) {
+      return {
+        ok: true as const,
+        sentence: (await response.json()) as GeneratedSentence,
+      };
+    }
+
+    if (response.status === 429) {
+      const errorData = await response.json();
+      return {
+        ok: false as const,
+        type: "rate-limit" as const,
+        message: errorData.message as string,
+      };
+    }
+
+    const errorData = await response.json().catch(() => null);
+    return {
+      ok: false as const,
+      type: "error" as const,
+      message: (errorData?.error as string | undefined) || "Could not generate a sentence.",
+    };
+  }, [startingPoint.level, translationDirection]);
+
   const generateNewSentence = useCallback(async () => {
-    setLoading(true);
     setShowFeedback(false);
     setFeedback(null);
     setPreviousFeedback(null);
-    setSubmittedTranslation("");
     setUserTranslation("");
     setRateLimitError(null);
     setAppError(null);
     setProgressMessage(null);
     setRevealedHintCount(0);
-    setCurrentSentence(null); // Clear current sentence to show loading state
+
+    if (prefetchedSentence) {
+      setCurrentSentence(prefetchedSentence);
+      setPrefetchedSentence(null);
+      return;
+    }
+
+    setLoading(true);
+    setCurrentSentence(null);
 
     try {
-      const response = await fetch("/api/generate-sentence", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          targetGrammarPoints:
-            useManualSelection && selectedGrammarPoints.length > 0
-              ? selectedGrammarPoints
-              : undefined, // Let API use adaptive selection or defaults
-          userLevel: startingPoint.level,
-          translationDirection,
-        }),
-      });
+      const result = await requestSentence();
 
-      if (response.ok) {
-        const sentence = await response.json();
-        setCurrentSentence(sentence);
-      } else if (response.status === 429) {
-        const errorData = await response.json();
-        setRateLimitError(errorData.message);
+      if (result.ok) {
+        setCurrentSentence(result.sentence);
+      } else if (result.type === "rate-limit") {
+        setRateLimitError(result.message);
       } else {
-        const errorData = await response.json().catch(() => null);
-        setAppError(errorData?.error || "Could not generate a sentence.");
+        setAppError(result.message);
       }
     } catch (error) {
       console.error("Error generating sentence:", error);
@@ -146,10 +167,8 @@ export default function Home() {
       setLoading(false);
     }
   }, [
-    startingPoint.level,
-    useManualSelection,
-    selectedGrammarPoints,
-    translationDirection,
+    prefetchedSentence,
+    requestSentence,
   ]);
 
   const refreshUserState = useCallback(async () => {
@@ -173,7 +192,7 @@ export default function Home() {
     }
   }, []);
 
-  const submitTranslation = async () => {
+  const submitTranslation = useCallback(async () => {
     if (!currentSentence || !userTranslation.trim()) return;
 
     setLoading(true);
@@ -202,7 +221,6 @@ export default function Home() {
       if (response.ok) {
         const correction = await response.json();
         setPreviousFeedback(priorFeedback);
-        setSubmittedTranslation(userTranslation.trim());
         setFeedback(correction);
         setShowFeedback(true);
 
@@ -249,7 +267,15 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [
+    currentSentence,
+    feedback,
+    isAuthenticated,
+    refreshUserState,
+    translationDirection,
+    userStats,
+    userTranslation,
+  ]);
 
   useEffect(() => {
     void generateNewSentence();
@@ -267,6 +293,10 @@ export default function Home() {
 
     setStartingPoint(readPlacementResult(saved));
   }, []);
+
+  useEffect(() => {
+    setPrefetchedSentence(null);
+  }, [startingPoint.level, translationDirection]);
 
   useEffect(() => {
     if (!isAuthenticated || !userStats || typeof window === "undefined") return;
@@ -288,6 +318,9 @@ export default function Home() {
     const savedAnswers = readPlacementAnswers(
       window.localStorage.getItem(PLACEMENT_ANSWERS_STORAGE_KEY)
     );
+
+    if (savedAnswers.length === 0) return;
+
     const alreadySaved =
       userStats.placementLevel === selected.level &&
       userStats.placementLabel === selected.label;
@@ -331,6 +364,36 @@ export default function Home() {
       block: "start",
     });
   }, [showFeedback, feedback]);
+
+  useEffect(() => {
+    if (!showFeedback || rateLimitError || appError || prefetchedSentence) return;
+
+    let cancelled = false;
+
+    const prefetchNextSentence = async () => {
+      try {
+        const result = await requestSentence();
+
+        if (!cancelled && result.ok) {
+          setPrefetchedSentence(result.sentence);
+        }
+      } catch (error) {
+        console.error("Error prefetching sentence:", error);
+      }
+    };
+
+    void prefetchNextSentence();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [appError, prefetchedSentence, rateLimitError, requestSentence, showFeedback]);
+
+  useEffect(() => {
+    if (!currentSentence || showFeedback || typeof window === "undefined") return;
+
+    inputRef.current?.focus();
+  }, [currentSentence, showFeedback]);
 
   const getAccuracyColor = (score: number) => {
     if (score >= 0.8) return "text-green-600";
@@ -386,37 +449,6 @@ export default function Home() {
   const positiveRetryChanges = retryComparison.filter((item) => item.delta > 0);
   const negativeRetryChanges = retryComparison.filter((item) => item.delta < 0);
 
-  const tokenizeForDiff = (text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed) return [] as string[];
-
-    return /[A-Za-z]/.test(trimmed)
-      ? trimmed.split(/(\s+)/).filter(Boolean)
-      : Array.from(trimmed);
-  };
-
-  const buildDiffTokens = (source: string, target: string) => {
-    const sourceTokens = tokenizeForDiff(source);
-    const targetTokens = tokenizeForDiff(target);
-    const sourceSet = new Set(sourceTokens.filter((token) => token.trim()));
-    const targetSet = new Set(targetTokens.filter((token) => token.trim()));
-
-    return {
-      source: sourceTokens.map((token) => ({
-        token,
-        changed: token.trim() !== "" && !targetSet.has(token),
-      })),
-      target: targetTokens.map((token) => ({
-        token,
-        changed: token.trim() !== "" && !sourceSet.has(token),
-      })),
-    };
-  };
-
-  const answerDiff =
-    feedback?.correctedVersion && submittedTranslation
-      ? buildDiffTokens(submittedTranslation, feedback.correctedVersion)
-      : null;
   const canResubmit = !showFeedback || !feedback || feedback.accuracyScore < 0.95;
 
   const jumpToAnswerBox = () => {
@@ -430,6 +462,10 @@ export default function Home() {
     }
   };
 
+  const startFreshRep = useCallback(() => {
+    void generateNewSentence();
+  }, [generateNewSentence]);
+
   const handleTranslationChange = (value: string) => {
     if (translationDirection === "en-to-jp" && !isComposingJapanese) {
       setUserTranslation(toKana(value, { IMEMode: true }));
@@ -438,6 +474,51 @@ export default function Home() {
 
     setUserTranslation(value);
   };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTypingTarget =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target?.isContentEditable;
+
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+        if (!loading && currentSentence && !rateLimitError && canResubmit && userTranslation.trim()) {
+          event.preventDefault();
+          void submitTranslation();
+        }
+        return;
+      }
+
+      if (isTypingTarget || event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if ((event.key === "n" || event.key === "N") && showFeedback) {
+        event.preventDefault();
+        startFreshRep();
+        return;
+      }
+
+      if ((event.key === "r" || event.key === "R") && currentSentence && !rateLimitError && canResubmit) {
+        event.preventDefault();
+        jumpToAnswerBox();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    canResubmit,
+    currentSentence,
+    loading,
+    rateLimitError,
+    showFeedback,
+    startFreshRep,
+    submitTranslation,
+    userTranslation,
+  ]);
 
   const saveStartingPoint = (selected: PlacementResult) => {
     setStartingPoint(selected);
@@ -553,6 +634,16 @@ export default function Home() {
         ): point is NonNullable<ReturnType<typeof getGrammarPointById>> =>
           Boolean(point)
       ) ?? [];
+  const canShowPlacementCta =
+    !isAuthenticated ||
+    ((userStats?.totalAttempts ?? 0) === 0 &&
+      (userStats?.placementLevel ?? defaultPlacement.level) === defaultPlacement.level &&
+      (userStats?.placementLabel ?? defaultPlacement.label) === defaultPlacement.label);
+  const placementStatusText = !isAuthenticated
+    ? startingPoint.level === defaultPlacement.level
+      ? "Take a quick placement test so the app starts closer to your level."
+      : `Placement selected: ${startingPoint.label}. This will be saved when you create an account.`
+    : "New here? Take the quick placement test so practice starts closer to what you already know.";
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 flex items-start justify-center px-4 py-4 sm:py-8">
@@ -615,7 +706,7 @@ export default function Home() {
 
         {/* Grammar Selection Options */}
         <div className="mb-5 space-y-2.5 sm:mb-6">
-          {!isAuthenticated && (
+          {canShowPlacementCta && (
             <>
               <div className="flex justify-center">
                 <button
@@ -627,34 +718,11 @@ export default function Home() {
               </div>
 
               <div className="text-center text-sm text-gray-500 dark:text-gray-400">
-                {startingPoint.level === defaultPlacement.level
-                  ? "Take a quick placement test so the app starts closer to your level."
-                  : `Placement selected: ${startingPoint.label}. This will be saved when you create an account.`}
+                {placementStatusText}
               </div>
             </>
           )}
 
-          <div className="flex justify-center">
-            <div className="flex flex-col items-center gap-3 sm:flex-row sm:gap-4">
-              <label className="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200">
-                <input
-                  type="checkbox"
-                  checked={useManualSelection}
-                  onChange={(e) => setUseManualSelection(e.target.checked)}
-                  className="w-4 h-4"
-                />
-                Manual grammar selection
-              </label>
-              {useManualSelection && (
-                <GrammarSelector
-                  selectedGrammarPoints={selectedGrammarPoints}
-                  onSelectionChange={setSelectedGrammarPoints}
-                  isOpen={showGrammarSelector}
-                  onOpenChange={setShowGrammarSelector}
-                />
-              )}
-            </div>
-          </div>
         </div>
 
         {/* Translation Direction Toggle */}
@@ -743,7 +811,7 @@ export default function Home() {
                     </p>
                   </div>
                   <div className="text-center text-sm font-medium text-gray-600 dark:text-gray-400 sm:text-left">
-                    Translate to{" "}
+                    Translate into{" "}
                     {translationDirection === "jp-to-en"
                       ? "English"
                       : "Japanese"}
@@ -792,6 +860,28 @@ export default function Home() {
         {/* Translation Input */}
         {currentSentence && !rateLimitError && canResubmit && (
           <div className="mb-6">
+            {translationDirection === "en-to-jp" && (
+              <div className="mb-3 rounded-xl border border-blue-100 bg-blue-50/80 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950/20">
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    "Romaji -> kana live",
+                    "Kana-only is okay",
+                    "Kanji is optional",
+                    "Natural variation accepted",
+                  ].map((item) => (
+                    <span
+                      key={item}
+                      className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+                    >
+                      {item}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-3 leading-relaxed text-blue-900 dark:text-blue-100">
+                  There is not just one perfect answer. Aim for a natural Japanese translation that captures the meaning.
+                </p>
+              </div>
+            )}
             <textarea
               ref={inputRef}
               value={userTranslation}
@@ -804,22 +894,18 @@ export default function Home() {
               placeholder={
                 showFeedback
                   ? "Revise your translation and submit again..."
-                  : "Enter your translation..."
+                  : translationDirection === "en-to-jp"
+                    ? "Type in romaji, kana, or kanji..."
+                    : "Enter your translation..."
               }
               className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-5 py-4 text-lg leading-relaxed text-gray-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700/50 dark:text-gray-200"
               rows={4}
               disabled={loading}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                  e.preventDefault();
-                  submitTranslation();
-                }
-              }}
             />
             <div className="mt-2 flex flex-col gap-1.5 text-xs text-gray-500 dark:text-gray-400 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
               <span className="max-w-2xl leading-relaxed">
                 {translationDirection === "en-to-jp"
-                  ? "Type in romaji for live kana conversion, or use your Japanese IME. Kana and kanji are both okay. Multiple phrasings accepted."
+                  ? "Type in romaji for live kana conversion, or use your Japanese IME. Kana and kanji are both okay. Small wording differences are accepted when the Japanese is natural."
                   : "Multiple phrasings accepted."}
               </span>
               <span className="shrink-0">Cmd/Ctrl + Enter to submit</span>
@@ -838,9 +924,12 @@ export default function Home() {
                 {loading
                   ? "Checking..."
                   : showFeedback
-                    ? "Resubmit Translation"
-                    : "Submit Translation"}
+                    ? "Check Revision"
+                    : "Check Answer"}
               </button>
+            </div>
+            <div className="mt-2 text-center text-xs text-gray-500 dark:text-gray-400">
+              Shortcuts: <span className="font-medium">R</span> focus answer, <span className="font-medium">Cmd/Ctrl + Enter</span> check answer
             </div>
           </div>
         )}
@@ -925,7 +1014,7 @@ export default function Home() {
               {feedback.progressUpdate && feedback.progressUpdate.masteryChanges.length > 0 && (
                 <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-4 dark:border-blue-900 dark:bg-blue-950/20">
                   <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-                    Progress this attempt
+                    Progress from this answer
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {feedback.progressUpdate.masteryChanges.map((change) => (
@@ -985,7 +1074,7 @@ export default function Home() {
                 {revealedGrammarPoints.length > 0 && (
                   <div>
                     <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
-                      This sentence was testing
+                      Grammar focus
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {revealedGrammarPoints.map((point) => (
@@ -1013,50 +1102,10 @@ export default function Home() {
                 )}
               </div>
 
-              {answerDiff && (
-                <div>
-                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
-                    What changed
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl border border-red-200 bg-red-50/80 p-3 dark:border-red-900 dark:bg-red-950/20">
-                      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-red-700 dark:text-red-300">
-                        Your answer
-                      </p>
-                      <p className="text-sm leading-relaxed text-gray-800 dark:text-gray-200">
-                        {answerDiff.source.map((part, index) => (
-                          <span
-                            key={`${part.token}-${index}`}
-                            className={part.changed ? "rounded bg-red-200/80 px-0.5 dark:bg-red-800/60" : undefined}
-                          >
-                            {part.token}
-                          </span>
-                        ))}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-green-200 bg-green-50/80 p-3 dark:border-green-900 dark:bg-green-950/20">
-                      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-green-700 dark:text-green-300">
-                        Suggested answer
-                      </p>
-                      <p className="text-sm leading-relaxed text-gray-800 dark:text-gray-200">
-                        {answerDiff.target.map((part, index) => (
-                          <span
-                            key={`${part.token}-${index}`}
-                            className={part.changed ? "rounded bg-green-200/80 px-0.5 dark:bg-green-800/60" : undefined}
-                          >
-                            {part.token}
-                          </span>
-                        ))}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
               {feedback.correctedVersion && (
                 <div>
                   <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
-                    Suggested improvement
+                    One natural option
                   </p>
                   <p className="text-green-700 dark:text-green-300 bg-green-50 dark:bg-green-900/30 p-3 rounded border border-green-200 dark:border-green-800">
                     {feedback.correctedVersion}
@@ -1067,7 +1116,7 @@ export default function Home() {
               {feedback.suggestions.length > 0 && (
                 <div>
                   <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
-                    Actionable tips
+                    Next things to watch
                   </p>
                   <ul className="list-disc list-inside space-y-1 text-gray-800 dark:text-gray-200">
                     {feedback.suggestions.map((suggestion, index) => (
@@ -1081,24 +1130,20 @@ export default function Home() {
         )}
 
         {/* Next Sentence Button */}
-        <div className="flex flex-col items-center gap-2">
-          <button
-            onClick={generateNewSentence}
-            disabled={loading}
-            className="rounded-xl bg-gradient-to-r from-gray-800 to-gray-900 px-6 py-3 text-base font-medium text-white shadow-lg transition-all duration-200 hover:from-gray-700 hover:to-gray-800 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 sm:px-8"
-          >
-            {loading
-              ? "Loading..."
-              : showFeedback
-                ? "Keep Going"
-                : "New Sentence"}
-          </button>
-          {showFeedback && (
+        {showFeedback && (
+          <div className="flex flex-col items-center gap-2">
+            <button
+              onClick={generateNewSentence}
+              disabled={loading}
+              className="rounded-xl bg-gradient-to-r from-gray-800 to-gray-900 px-6 py-3 text-base font-medium text-white shadow-lg transition-all duration-200 hover:from-gray-700 hover:to-gray-800 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 sm:px-8"
+            >
+              {loading ? "Loading..." : "Next Sentence"}
+            </button>
             <p className="text-xs text-gray-500 dark:text-gray-400">
               Take another rep with a fresh sentence when you are ready.
             </p>
-          )}
-        </div>
+          </div>
+        )}
 
         {showFeedback && (
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur sm:hidden dark:border-gray-700 dark:bg-gray-900/95">
@@ -1131,6 +1176,7 @@ export default function Home() {
           isOpen={showProfileModal}
           onClose={() => setShowProfileModal(false)}
           isAuthenticated={isAuthenticated}
+          onOpenPlacementTest={openPlacementTest}
         />
 
         {showStartingPointModal && (

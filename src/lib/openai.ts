@@ -149,6 +149,21 @@ function clamp(value: number, min = 0, max = 1): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function containsJapaneseScript(text: string): boolean {
+  return /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(text);
+}
+
+function hasNonEnglishLearnerFeedback(payload: CorrectionPayload): boolean {
+  const learnerFacingText = [
+    payload.feedback,
+    ...payload.strengths,
+    ...payload.grammarFeedback,
+    ...payload.suggestions,
+  ];
+
+  return learnerFacingText.some((entry) => containsJapaneseScript(entry));
+}
+
 async function createStructuredResponse<T>(params: {
   task: "generation" | "correction";
   instructions: string;
@@ -281,7 +296,7 @@ export async function correctTranslation(
     .map((gp) => `${gp.name}: ${gp.description}`)
     .join(", ");
 
-  const prompt = `Evaluate this Japanese translation practice attempt.
+  const basePrompt = `Evaluate this Japanese translation practice attempt.
 
 Original (${request.originalLanguage}): ${request.originalText}
 User translation (${request.targetLanguage}): ${request.userTranslation}
@@ -291,21 +306,43 @@ Grammar points involved: ${grammarContext}
 Score from 0 to 1 for overall accuracy, meaning, grammar, and naturalness.
 Return 1 to 3 strengths describing what the learner got right before focusing on mistakes.
 Keep grammarFeedback and suggestions short, concrete, and actionable.
+All learner-facing explanation text must be in English: feedback, strengths, grammarFeedback, and suggestions.
 If the target language is English, do not over-penalize small English mistakes that do not change the learner's understanding of the Japanese sentence. Focus on whether the Japanese meaning, tense, relationships, and nuance were understood.
 For EN->JP, accept valid variation generously: kana-only answers, small word-order differences, and alternate but natural phrasing should not be over-penalized.
+If the learner writes kana where the reference uses kanji, treat that as acceptable. Script choice alone should not lower the meaning score and should only affect naturalness if the sentence would truly look unnatural to a learner-friendly reader.
+Example: if the intended answer is 土曜日は本屋で働きます, then どようびはほんやではたらきます should still receive a strong score.
+If a kana answer contains an actual spelling, particle, or word-choice mistake, correct that specific mistake without acting as if kana itself is the problem.
 Keep feedback concise: 1 or 2 short sentences max.
 Focus on meaning first, then grammar accuracy and naturalness. Return only schema data.`;
 
-  try {
-    const parsed = await createStructuredResponse<CorrectionPayload>({
+  const getCorrection = async (extraInstructions?: string) =>
+    createStructuredResponse<CorrectionPayload>({
       task: "correction",
-      instructions:
-        "You are a Japanese teacher. Judge Japanese understanding first. Minor English style or grammar issues should not be treated as important mistakes unless they change the meaning. Give specific, constructive feedback and follow the schema exactly.",
-      input: prompt,
+      instructions: [
+        "You are a Japanese teacher.",
+        "Judge Japanese understanding first.",
+        "Minor English style or grammar issues should not be treated as important mistakes unless they change the meaning.",
+        "All learner-facing explanation text must be in natural English.",
+        "Kana-only Japanese answers are acceptable and must not be penalized just for not using kanji.",
+        "Give specific, constructive feedback and follow the schema exactly.",
+        extraInstructions,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      input: basePrompt,
       schemaName: "translation_correction",
       schema: correctionSchema,
       maxOutputTokens: 600,
     });
+
+  try {
+    let parsed = await getCorrection();
+
+    if (hasNonEnglishLearnerFeedback(parsed)) {
+      parsed = await getCorrection(
+        "Your previous response was invalid because the explanation text included Japanese. Regenerate the feedback, strengths, grammarFeedback, and suggestions in English only."
+      );
+    }
 
     if (
       parsed &&
@@ -316,7 +353,8 @@ Focus on meaning first, then grammar accuracy and naturalness. Return only schem
       typeof parsed.feedback === "string" &&
       Array.isArray(parsed.strengths) &&
       Array.isArray(parsed.grammarFeedback) &&
-      Array.isArray(parsed.suggestions)
+      Array.isArray(parsed.suggestions) &&
+      !hasNonEnglishLearnerFeedback(parsed)
     ) {
       return {
         accuracyScore: clamp(parsed.accuracyScore),

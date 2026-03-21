@@ -12,6 +12,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
 
   if (!isOpen) return null;
 
@@ -19,6 +20,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setPreviewUrl('');
 
     try {
       const response = await fetch('/api/auth/request-magic-link', {
@@ -30,6 +32,8 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
       });
 
       if (response.ok) {
+        const data = await response.json();
+        setPreviewUrl(data.previewUrl || '');
         setSuccess(true);
       } else {
         const errorData = await response.json();
@@ -46,6 +50,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     setEmail('');
     setSuccess(false);
     setError('');
+    setPreviewUrl('');
     onClose();
   };
 
@@ -78,8 +83,18 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
               We&apos;ve sent a magic link to <strong>{email}</strong>
             </p>
             <p className="text-sm text-gray-500 mb-6">
-              Click the link in your email to sign in. The link will expire in 15 minutes.
+              {previewUrl
+                ? 'Email is not configured locally, so your sign-in link is shown below. It will expire in 15 minutes.'
+                : 'Click the link in your email to sign in. The link will expire in 15 minutes.'}
             </p>
+            {previewUrl && (
+              <a
+                href={previewUrl}
+                className="mb-6 block rounded-lg bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700 hover:bg-blue-100"
+              >
+                Open magic link
+              </a>
+            )}
             <button
               onClick={handleClose}
               className="px-4 py-2 bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-colors"
