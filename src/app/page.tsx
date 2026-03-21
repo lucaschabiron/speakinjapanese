@@ -659,7 +659,12 @@ export default function Home() {
 
         {appError && !rateLimitError && (
           <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-            {appError}
+            <div className="font-medium">
+              {appError.includes("AI")
+                ? "AI temporarily unavailable"
+                : "Something went wrong"}
+            </div>
+            <div className="mt-1 text-sm">{appError}</div>
           </div>
         )}
 

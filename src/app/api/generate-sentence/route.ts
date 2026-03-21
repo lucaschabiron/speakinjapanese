@@ -130,9 +130,17 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Error generating sentence:", error);
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to generate sentence";
+
     return NextResponse.json(
-      { error: "Failed to generate sentence" },
-      { status: 500 }
+      { error: message },
+      {
+        status: message.includes("AI") ? 503 : 500,
+      }
     );
   }
 }

@@ -6,7 +6,7 @@
   "deploy": {
     "preDeployCommand": ["npx prisma migrate deploy"],
     "startCommand": "next start",
-    "healthcheckPath": "/",
+    "healthcheckPath": "/api/health",
     "healthcheckTimeout": 300,
     "restartPolicyType": "ALWAYS"
   }

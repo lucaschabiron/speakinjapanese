@@ -68,6 +68,8 @@ Open `http://localhost:3000`.
 
 ```env
 OPENAI_API_KEY=
+OPENAI_GENERATION_MODEL=gpt-5.4-nano
+OPENAI_CORRECTION_MODEL=gpt-5.4-mini
 DATABASE_URL=
 APP_URL=http://localhost:3000
 EMAIL_SERVER_HOST=
@@ -78,3 +80,8 @@ EMAIL_FROM=noreply@speakinjapanese.me
 ```
 
 `APP_URL` is used to build magic-link URLs. `NEXTAUTH_URL` is still accepted as a fallback for older environments, but new setups should use `APP_URL`.
+
+Model recommendation:
+
+- `OPENAI_GENERATION_MODEL=gpt-5.4-nano` for low-cost sentence generation
+- `OPENAI_CORRECTION_MODEL=gpt-5.4-mini` for higher-quality feedback

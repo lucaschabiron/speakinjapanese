@@ -135,9 +135,17 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     console.error("Error correcting translation:", error);
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : "Failed to correct translation";
+
     return NextResponse.json(
-      { error: "Failed to correct translation" },
-      { status: 500 }
+      { error: message },
+      {
+        status: message.includes("AI") ? 503 : 500,
+      }
     );
   }
 }
