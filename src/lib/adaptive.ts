@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { grammarPoints, JLPTLevel } from "@/data/grammarPoints";
 import { masteryDeltaFromAccuracy, decayWeight } from "@/lib/progression";
+import { derivePlacementSeeds, type PlacementAnswerRecord } from "@/lib/placement";
 
 type GrammarMasteryRecord = {
   grammarPointId: string;
@@ -199,6 +200,45 @@ export async function updateUserProgress(
   }
 
   // Update user's overall level and JLPT estimate
+  await updateUserOverallLevel(userId);
+}
+
+export async function seedUserProgressFromPlacement(
+  userId: string,
+  answers: PlacementAnswerRecord[]
+): Promise<void> {
+  if (answers.length === 0) return;
+
+  const existingCount = await prisma.grammarMastery.count({
+    where: { userId },
+  });
+
+  if (existingCount > 0) {
+    return;
+  }
+
+  const seeds = derivePlacementSeeds(answers);
+
+  for (const seed of seeds) {
+    await prisma.grammarMastery.upsert({
+      where: {
+        userId_grammarPointId: {
+          userId,
+          grammarPointId: seed.grammarPointId,
+        },
+      },
+      update: {},
+      create: {
+        userId,
+        grammarPointId: seed.grammarPointId,
+        accuracy: seed.accuracy,
+        attempts: seed.attempts,
+        masteryLevel: seed.masteryLevel,
+        lastPracticed: new Date(),
+      },
+    });
+  }
+
   await updateUserOverallLevel(userId);
 }
 

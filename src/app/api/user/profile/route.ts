@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE_NAME, validateAuthSession } from '@/lib/auth';
-import { getUserLearningProfile } from '@/lib/adaptive';
+import { getUserLearningProfile, seedUserProgressFromPlacement } from '@/lib/adaptive';
 import { prisma } from '@/lib/prisma';
+import { readPlacementAnswers } from '@/lib/placement';
 import { getPlacementLabel, getPlacementResult } from '@/lib/placement';
 
 export async function GET(request: NextRequest) {
@@ -64,6 +65,9 @@ export async function PATCH(request: NextRequest) {
     const placementLabel = typeof body.placementLabel === 'string' && body.placementLabel.trim().length > 0
       ? body.placementLabel.trim()
       : getPlacementLabel(placement.level);
+    const placementAnswers = Array.isArray(body.placementAnswers)
+      ? readPlacementAnswers(JSON.stringify(body.placementAnswers))
+      : [];
 
     await prisma.user.update({
       where: { id: userId },
@@ -72,6 +76,8 @@ export async function PATCH(request: NextRequest) {
         placementLabel,
       } as never,
     });
+
+    await seedUserProgressFromPlacement(userId, placementAnswers);
 
     return NextResponse.json({
       placementLevel: placement.level,

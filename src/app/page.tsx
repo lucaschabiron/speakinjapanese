@@ -7,11 +7,14 @@ import { GrammarSelector } from "@/components/GrammarSelector";
 import { ProfileModal } from "@/components/ProfileModal";
 import { getGrammarPointById } from "@/data/grammarPoints";
 import {
+  PLACEMENT_ANSWERS_STORAGE_KEY,
   PLACEMENT_STORAGE_KEY,
   defaultPlacement,
   finalizePlacementResult,
   getNextPlacementQuestion,
+  readPlacementAnswers,
   readPlacementResult,
+  serializePlacementAnswers,
   serializePlacementResult,
   shufflePlacementQuestion,
   updatePlacementEstimate,
@@ -31,8 +34,12 @@ interface GeneratedSentence {
 
 interface TranslationCorrection {
   accuracyScore: number;
+  meaningScore: number;
+  grammarScore: number;
+  naturalnessScore: number;
   feedback: string;
   correctedVersion?: string;
+  strengths: string[];
   grammarFeedback: string[];
   suggestions: string[];
 }
@@ -247,6 +254,9 @@ export default function Home() {
     if (!saved) return;
 
     const selected = readPlacementResult(saved);
+    const savedAnswers = readPlacementAnswers(
+      window.localStorage.getItem(PLACEMENT_ANSWERS_STORAGE_KEY)
+    );
     const alreadySaved =
       userStats.placementLevel === selected.level &&
       userStats.placementLabel === selected.label;
@@ -261,12 +271,14 @@ export default function Home() {
           body: JSON.stringify({
             placementLevel: selected.level,
             placementLabel: selected.label,
+            placementAnswers: savedAnswers,
           }),
         });
 
         if (response.ok) {
           await refreshUserState();
           setProgressMessage("Placement saved to your account.");
+          window.localStorage.removeItem(PLACEMENT_ANSWERS_STORAGE_KEY);
         }
       } catch (error) {
         console.error("Error syncing placement:", error);
@@ -289,6 +301,14 @@ export default function Home() {
     if (score >= 0.4) return "Keep trying";
     return "Needs improvement";
   };
+
+  const scoreBreakdown = feedback
+    ? [
+        { label: "Meaning", value: feedback.meaningScore },
+        { label: "Grammar", value: feedback.grammarScore },
+        { label: "Naturalness", value: feedback.naturalnessScore },
+      ]
+    : [];
 
   const saveStartingPoint = (selected: PlacementResult) => {
     setStartingPoint(selected);
@@ -341,6 +361,13 @@ export default function Home() {
     if (nextStep >= 15) {
       const recommended = finalizePlacementResult(nextAnswers, nextEstimate);
 
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          PLACEMENT_ANSWERS_STORAGE_KEY,
+          serializePlacementAnswers(nextAnswers)
+        );
+      }
+
       setPlacementEstimate(nextEstimate);
       setPlacementStep(nextStep);
       setPlacementRecommended(recommended);
@@ -353,11 +380,20 @@ export default function Home() {
     const nextQuestion = getNextPlacementQuestion(
       nextEstimate,
       nextUsedIds,
-      choice.isCorrect
+      choice.isCorrect,
+      placementQuestion.id
     );
 
     if (!nextQuestion) {
       const recommended = finalizePlacementResult(nextAnswers, nextEstimate);
+
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          PLACEMENT_ANSWERS_STORAGE_KEY,
+          serializePlacementAnswers(nextAnswers)
+        );
+      }
+
       setPlacementRecommended(recommended);
       setPlacementQuestion(null);
       setPlacementEstimate(nextEstimate);
@@ -693,10 +729,48 @@ export default function Home() {
             </div>
 
             <div className="space-y-4">
+              {scoreBreakdown.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {scoreBreakdown.map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-xl border border-green-100 bg-white/70 p-3 dark:border-green-900 dark:bg-gray-900/20"
+                    >
+                      <div className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                        {item.label}
+                      </div>
+                      <div className="mt-2 flex items-center gap-3">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                          <div
+                            className="h-full bg-green-600"
+                            style={{ width: `${Math.round(item.value * 100)}%` }}
+                          />
+                        </div>
+                        <div className="w-10 text-right text-sm font-semibold text-gray-800 dark:text-gray-200">
+                          {Math.round(item.value * 100)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="grid gap-3">
                 <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
                   {feedback.feedback}
                 </div>
+                {feedback.strengths.length > 0 && (
+                  <div>
+                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
+                      What you got right
+                    </p>
+                    <ul className="list-disc list-inside text-sm text-gray-800 dark:text-gray-200 space-y-0.5">
+                      {feedback.strengths.map((strength, index) => (
+                        <li key={index}>{strength}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {revealedGrammarPoints.length > 0 && (
                   <div>
                     <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">

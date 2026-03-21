@@ -27,12 +27,12 @@ This is the working product plan for turning `speakinjapanese.me` into a stronge
 
 ## Feedback Quality
 
-- [ ] Replace generic praise with more diagnostic feedback.
-- [ ] Split correction feedback into clearer buckets:
+- [x] Replace generic praise with more diagnostic feedback.
+- [x] Split correction feedback into clearer buckets:
   - meaning
   - grammar
   - naturalness
-- [ ] Show what the learner got right before focusing on mistakes.
+- [x] Show what the learner got right before focusing on mistakes.
 - [ ] Show what changed between the learner answer and the suggested answer.
 - [ ] Make grammar notes shorter and more actionable.
 - [ ] Avoid too much teacher-like text when one concrete correction would do.
@@ -200,7 +200,7 @@ This is the working product plan for turning `speakinjapanese.me` into a stronge
   - grammar reveal after first answer
   - retry loop
   - cleaner progress messages
-- [ ] Then improve feedback clarity.
+- [x] Then improve feedback clarity.
 - [ ] Then introduce rank-first progress UI.
 - [x] Then add the `Not starting from scratch` onboarding path.
 - [ ] Then redesign adaptive learning around rank + grammar mastery.

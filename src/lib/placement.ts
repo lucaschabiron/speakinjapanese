@@ -1,4 +1,5 @@
 export const PLACEMENT_STORAGE_KEY = "sj-placement-result";
+export const PLACEMENT_ANSWERS_STORAGE_KEY = "sj-placement-answers";
 
 export interface PlacementResult {
   level: number;
@@ -15,6 +16,7 @@ export interface PlacementQuestion {
   id: string;
   difficulty: number;
   grammarFocus: string;
+  grammarPointIds: string[];
   prompt: string;
   choices: PlacementQuestionChoice[];
 }
@@ -23,6 +25,13 @@ export interface PlacementAnswerRecord {
   questionId: string;
   difficulty: number;
   isCorrect: boolean;
+}
+
+export interface PlacementSeed {
+  grammarPointId: string;
+  accuracy: number;
+  attempts: number;
+  masteryLevel: number;
 }
 
 export const defaultPlacement: PlacementResult = {
@@ -35,6 +44,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q1",
     difficulty: 15,
     grammarFocus: "copula / basic sentence meaning",
+    grammarPointIds: ["desu_dearu"],
     prompt: "What does `私は学生です。` mean?",
     choices: [
       { id: "a", text: "I am a student.", isCorrect: true },
@@ -47,6 +57,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q2",
     difficulty: 20,
     grammarFocus: "particles は / を",
+    grammarPointIds: ["particle_wa", "particle_wo"],
     prompt: "Which sentence means `I drink water`?",
     choices: [
       { id: "a", text: "私は水を飲みます。", isCorrect: true },
@@ -59,6 +70,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q3",
     difficulty: 25,
     grammarFocus: "past tense",
+    grammarPointIds: ["past_tense"],
     prompt: "What does `昨日は雨でした。` mean?",
     choices: [
       { id: "a", text: "It was rainy yesterday.", isCorrect: true },
@@ -71,6 +83,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q4",
     difficulty: 30,
     grammarFocus: "time and destination particles",
+    grammarPointIds: ["particle_ni"],
     prompt: "Which sentence means `I went to school at eight`?",
     choices: [
       { id: "a", text: "八時に学校へ行きました。", isCorrect: true },
@@ -83,6 +96,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q5",
     difficulty: 35,
     grammarFocus: "negative polite form",
+    grammarPointIds: ["negative_form"],
     prompt: "Which is the most natural translation of `I don't drink coffee in the morning`?",
     choices: [
       { id: "a", text: "朝、コーヒーを飲みません。", isCorrect: true },
@@ -95,6 +109,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q6",
     difficulty: 40,
     grammarFocus: "adjective conjugation",
+    grammarPointIds: ["i_adjectives"],
     prompt: "What does `その映画はあまりおもしろくなかったです。` mean?",
     choices: [
       { id: "a", text: "That movie was not very interesting.", isCorrect: true },
@@ -107,6 +122,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q7",
     difficulty: 45,
     grammarFocus: "te-form sequencing",
+    grammarPointIds: ["te_form", "particle_kara_made"],
     prompt: "What does `ご飯を食べてから、散歩します。` mean?",
     choices: [
       { id: "a", text: "After I eat, I will take a walk.", isCorrect: true },
@@ -119,6 +135,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q8",
     difficulty: 50,
     grammarFocus: "te-iru ongoing state",
+    grammarPointIds: ["te_iru", "particle_de"],
     prompt: "What does `今、友だちを駅で待っています。` mean?",
     choices: [
       { id: "a", text: "I am waiting for my friend at the station now.", isCorrect: true },
@@ -131,6 +148,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q9",
     difficulty: 55,
     grammarFocus: "tara conditional",
+    grammarPointIds: ["conditional_tara"],
     prompt: "What does `時間があったら、その店に行きたいです。` mean?",
     choices: [
       { id: "a", text: "If I have time, I want to go to that shop.", isCorrect: true },
@@ -143,6 +161,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q10",
     difficulty: 60,
     grammarFocus: "potential form",
+    grammarPointIds: ["potential_form"],
     prompt: "What does `この漢字が読めますか。` mean?",
     choices: [
       { id: "a", text: "Can you read this kanji?", isCorrect: true },
@@ -155,6 +174,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q11",
     difficulty: 65,
     grammarFocus: "passive form",
+    grammarPointIds: ["passive_form"],
     prompt: "What does `先生にその質問を聞かれました。` mean?",
     choices: [
       { id: "a", text: "I was asked that question by the teacher.", isCorrect: true },
@@ -167,6 +187,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q12",
     difficulty: 70,
     grammarFocus: "causative form",
+    grammarPointIds: ["causative_form"],
     prompt: "What does `母は私に野菜を食べさせようとします。` mean?",
     choices: [
       { id: "a", text: "My mother tries to make me eat vegetables.", isCorrect: true },
@@ -179,6 +200,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q13",
     difficulty: 75,
     grammarFocus: "noni contrast",
+    grammarPointIds: ["noni"],
     prompt: "What does `雨なのに、彼は傘を持たずに出かけた。` mean?",
     choices: [
       { id: "a", text: "Even though it was raining, he went out without taking an umbrella.", isCorrect: true },
@@ -191,6 +213,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q14",
     difficulty: 80,
     grammarFocus: "ために purpose",
+    grammarPointIds: ["tame_ni"],
     prompt: "What does `健康のために、毎日三十分歩いています。` mean?",
     choices: [
       { id: "a", text: "For my health, I walk for thirty minutes every day.", isCorrect: true },
@@ -203,6 +226,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q15",
     difficulty: 85,
     grammarFocus: "advanced written expression",
+    grammarPointIds: ["literary_forms"],
     prompt: "What does `結果いかんによらず、最後まで責任を持って対応します。` mean?",
     choices: [
       { id: "a", text: "Regardless of the outcome, I will handle it responsibly to the end.", isCorrect: true },
@@ -258,6 +282,33 @@ export function serializePlacementResult(result: PlacementResult): string {
   return JSON.stringify(getPlacementResult(result.level));
 }
 
+export function readPlacementAnswers(
+  raw: string | null | undefined
+): PlacementAnswerRecord[] {
+  if (!raw) return [];
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.filter(
+      (item): item is PlacementAnswerRecord =>
+        item &&
+        typeof item.questionId === "string" &&
+        typeof item.difficulty === "number" &&
+        typeof item.isCorrect === "boolean"
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function serializePlacementAnswers(
+  answers: PlacementAnswerRecord[]
+): string {
+  return JSON.stringify(answers);
+}
+
 export function updatePlacementEstimate(
   currentEstimate: number,
   questionDifficulty: number,
@@ -272,7 +323,8 @@ export function updatePlacementEstimate(
 export function getNextPlacementQuestion(
   estimate: number,
   usedQuestionIds: string[],
-  lastAnswerCorrect?: boolean
+  lastAnswerCorrect?: boolean,
+  previousQuestionId?: string
 ): PlacementQuestion | null {
   const unused = placementQuestionBank.filter(
     (question) => !usedQuestionIds.includes(question.id)
@@ -283,10 +335,24 @@ export function getNextPlacementQuestion(
   const target =
     estimate + (lastAnswerCorrect === undefined ? 0 : lastAnswerCorrect ? 8 : -8);
 
+  const previousQuestion = previousQuestionId
+    ? placementQuestionBank.find((question) => question.id === previousQuestionId)
+    : null;
+
   return unused.sort((a, b) => {
     const diffA = Math.abs(a.difficulty - target);
     const diffB = Math.abs(b.difficulty - target);
-    return diffA - diffB;
+    const repetitionPenaltyA =
+      previousQuestion &&
+      a.grammarPointIds.some((id) => previousQuestion.grammarPointIds.includes(id))
+        ? 6
+        : 0;
+    const repetitionPenaltyB =
+      previousQuestion &&
+      b.grammarPointIds.some((id) => previousQuestion.grammarPointIds.includes(id))
+        ? 6
+        : 0;
+    return diffA + repetitionPenaltyA - (diffB + repetitionPenaltyB);
   })[0];
 }
 
@@ -337,4 +403,45 @@ export function shufflePlacementQuestion(
     ...question,
     choices,
   };
+}
+
+export function derivePlacementSeeds(
+  answers: PlacementAnswerRecord[]
+): PlacementSeed[] {
+  const seedMap = new Map<
+    string,
+    { totalAccuracy: number; attempts: number; totalMastery: number }
+  >();
+
+  for (const answer of answers) {
+    const question = placementQuestionBank.find(
+      (entry) => entry.id === answer.questionId
+    );
+
+    if (!question) continue;
+
+    const observationMastery = answer.isCorrect
+      ? Math.min(82, Math.round(20 + question.difficulty * 0.75))
+      : Math.max(8, Math.round(question.difficulty * 0.25));
+
+    for (const grammarPointId of question.grammarPointIds) {
+      const existing = seedMap.get(grammarPointId) ?? {
+        totalAccuracy: 0,
+        attempts: 0,
+        totalMastery: 0,
+      };
+
+      existing.totalAccuracy += answer.isCorrect ? 1 : 0;
+      existing.attempts += 1;
+      existing.totalMastery += observationMastery;
+      seedMap.set(grammarPointId, existing);
+    }
+  }
+
+  return Array.from(seedMap.entries()).map(([grammarPointId, stats]) => ({
+    grammarPointId,
+    accuracy: stats.totalAccuracy / stats.attempts,
+    attempts: stats.attempts,
+    masteryLevel: Math.round(stats.totalMastery / stats.attempts),
+  }));
 }

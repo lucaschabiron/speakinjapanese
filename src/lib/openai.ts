@@ -51,8 +51,12 @@ export interface TranslationCorrectionRequest {
 
 export interface TranslationCorrection {
   accuracyScore: number;
+  meaningScore: number;
+  grammarScore: number;
+  naturalnessScore: number;
   feedback: string;
   correctedVersion?: string;
+  strengths: string[];
   grammarFeedback: string[];
   suggestions: string[];
 }
@@ -69,8 +73,12 @@ type GeneratedPayload = {
 
 type CorrectionPayload = {
   accuracyScore: number;
+  meaningScore: number;
+  grammarScore: number;
+  naturalnessScore: number;
   feedback: string;
   correctedVersion?: string | null;
+  strengths: string[];
   grammarFeedback: string[];
   suggestions: string[];
 };
@@ -103,15 +111,23 @@ const correctionSchema = {
   additionalProperties: false,
   properties: {
     accuracyScore: { type: "number" },
+    meaningScore: { type: "number" },
+    grammarScore: { type: "number" },
+    naturalnessScore: { type: "number" },
     feedback: { type: "string" },
     correctedVersion: { type: ["string", "null"] },
+    strengths: { type: "array", items: { type: "string" } },
     grammarFeedback: { type: "array", items: { type: "string" } },
     suggestions: { type: "array", items: { type: "string" } },
   },
   required: [
     "accuracyScore",
+    "meaningScore",
+    "grammarScore",
+    "naturalnessScore",
     "feedback",
     "correctedVersion",
+    "strengths",
     "grammarFeedback",
     "suggestions",
   ],
@@ -231,18 +247,38 @@ function localCorrection(
   const bestIndex = similarityScores.indexOf(Math.max(...similarityScores, 0));
   const bestExpected = expected[bestIndex] ?? expected[0];
   const rawScore = similarityScores[bestIndex] ?? 0;
-  const accuracyScore = clamp(rawScore * 1.15 + 0.05);
+  const meaningScore = clamp(rawScore * 1.1 + 0.08);
+  const grammarScore = clamp(
+    rawScore * 1.02 + (request.grammarPointsUsed.length > 0 ? 0.05 : 0.03)
+  );
+  const naturalnessScore = clamp(rawScore * 0.92 + 0.06);
+  const accuracyScore = clamp(
+    meaningScore * 0.5 + grammarScore * 0.3 + naturalnessScore * 0.2
+  );
   const notes = grammarNotes(request.grammarPointsUsed, grammarPoints);
+  const strengths: string[] = [];
 
   let feedback = "Solid attempt.";
   if (accuracyScore >= 0.9) {
     feedback = "Excellent translation. You captured the meaning and phrasing very naturally.";
+    strengths.push("You preserved the core meaning very accurately.");
+    strengths.push("Your phrasing sounds natural in the target language.");
   } else if (accuracyScore >= 0.75) {
     feedback = "Good job. Your translation keeps the main meaning, with only minor phrasing issues.";
+    strengths.push("You kept the main message of the sentence.");
   } else if (accuracyScore >= 0.5) {
     feedback = "You understood part of the sentence, but some key wording or grammar was missed.";
+    strengths.push("You caught part of the sentence structure correctly.");
   } else {
     feedback = "The core meaning did not fully come through yet. Compare your answer with the suggested version and try again.";
+  }
+
+  if (meaningScore >= 0.65) {
+    strengths.push("Important context clues mostly came through.");
+  }
+
+  if (notes.length > 0 && grammarScore >= 0.65) {
+    strengths.push(`You showed some control of ${notes[0].split(":")[0]}.`);
   }
 
   const suggestions: string[] = [];
@@ -260,9 +296,13 @@ function localCorrection(
 
   return {
     accuracyScore,
+    meaningScore,
+    grammarScore,
+    naturalnessScore,
     feedback,
     correctedVersion:
       bestExpected && accuracyScore < 0.95 ? bestExpected : undefined,
+    strengths: strengths.slice(0, 3),
     grammarFeedback: notes,
     suggestions: suggestions.slice(0, 3),
   };
@@ -396,7 +436,9 @@ User translation (${request.targetLanguage}): ${request.userTranslation}
 Reference translations: ${(request.expectedTranslations ?? []).join(" | ")}
 Grammar points involved: ${grammarContext}
 
-Score from 0 to 1. Focus on meaning first, then grammar accuracy and naturalness. Return only schema data.`;
+Score from 0 to 1 for overall accuracy, meaning, grammar, and naturalness.
+Return 1 to 3 strengths describing what the learner got right before focusing on mistakes.
+Focus on meaning first, then grammar accuracy and naturalness. Return only schema data.`;
 
   try {
     const parsed = await createStructuredResponse<CorrectionPayload>({
@@ -411,17 +453,25 @@ Score from 0 to 1. Focus on meaning first, then grammar accuracy and naturalness
     if (
       parsed &&
       typeof parsed.accuracyScore === "number" &&
+      typeof parsed.meaningScore === "number" &&
+      typeof parsed.grammarScore === "number" &&
+      typeof parsed.naturalnessScore === "number" &&
       typeof parsed.feedback === "string" &&
+      Array.isArray(parsed.strengths) &&
       Array.isArray(parsed.grammarFeedback) &&
       Array.isArray(parsed.suggestions)
     ) {
       return {
         accuracyScore: clamp(parsed.accuracyScore),
+        meaningScore: clamp(parsed.meaningScore),
+        grammarScore: clamp(parsed.grammarScore),
+        naturalnessScore: clamp(parsed.naturalnessScore),
         feedback: parsed.feedback,
         correctedVersion:
           typeof parsed.correctedVersion === "string"
             ? parsed.correctedVersion
             : undefined,
+        strengths: parsed.strengths,
         grammarFeedback: parsed.grammarFeedback,
         suggestions: parsed.suggestions,
       };
