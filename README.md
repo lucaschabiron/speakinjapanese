@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# speakinjapanese.me
 
-## Getting Started
+A minimalist AI-powered platform for practicing Japanese translation with adaptive learning.
 
-First, run the development server:
+## Stack
+
+- Next.js 16 with the App Router
+- React 19 and TypeScript
+- Tailwind CSS v4 with shadcn/ui primitives
+- PostgreSQL with Prisma ORM
+- OpenAI Responses API for sentence generation and correction
+- Custom magic-link authentication with Nodemailer
+
+## Features
+
+- Japanese to English and English to Japanese translation practice
+- Adaptive grammar selection for signed-in learners
+- Manual grammar point selection by JLPT level
+- AI feedback with corrections, grammar notes, and suggestions
+- Progress tracking, XP, and profile stats for authenticated users
+- Anonymous and authenticated rate limits
+
+## Local Setup
+
+1. Install dependencies:
+
+```bash
+npm install
+```
+
+2. Copy the example environment file and fill in your values:
+
+```bash
+cp .env.example .env
+```
+
+3. Generate the Prisma client and apply migrations:
+
+```bash
+npm run db:generate
+npm run db:deploy
+```
+
+4. Start the app:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `npm run dev` - start the local dev server
+- `npm run build` - create a production build
+- `npm run start` - run migrations and start the production server
+- `npm run lint` - run ESLint
+- `npm run type-check` - run TypeScript without emitting files
+- `npm run db:generate` - generate the Prisma client
+- `npm run db:migrate` - create and apply a development migration
+- `npm run db:push` - push schema changes without a migration
+- `npm run db:deploy` - apply committed migrations
+- `npm run db:reset` - reset the database
+- `npm run db:seed` - placeholder seed script for local workflows
+- `npm run db:studio` - open Prisma Studio
 
-## Learn More
+## Environment Variables
 
-To learn more about Next.js, take a look at the following resources:
+```env
+OPENAI_API_KEY=
+DATABASE_URL=
+APP_URL=http://localhost:3000
+EMAIL_SERVER_HOST=
+EMAIL_SERVER_PORT=587
+EMAIL_SERVER_USER=
+EMAIL_SERVER_PASSWORD=
+EMAIL_FROM=noreply@speakinjapanese.me
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`APP_URL` is used to build magic-link URLs. `NEXTAUTH_URL` is still accepted as a fallback for older environments, but new setups should use `APP_URL`.

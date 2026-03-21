@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateSentence } from "@/lib/openai";
 import { grammarPoints } from "@/data/grammarPoints";
-import { validateAuthSession } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, validateAuthSession } from "@/lib/auth";
 import {
   getUserLearningProfile,
   selectAdaptiveGrammarPoints,
@@ -15,7 +15,7 @@ import {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { translationDirection, difficulty } = body;
+    const { translationDirection } = body;
     let { targetGrammarPoints, userLevel } = body;
 
     if (!translationDirection) {
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Try to get authenticated user for adaptive learning
-    const authToken = request.cookies.get("auth-token")?.value;
+    const authToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
     let userId: string | null = null;
 
     if (authToken) {
@@ -90,7 +90,6 @@ export async function POST(request: NextRequest) {
         targetGrammarPoints,
         userLevel,
         translationDirection,
-        difficulty,
       },
       grammarPoints
     );

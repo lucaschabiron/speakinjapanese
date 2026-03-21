@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { correctTranslation } from "@/lib/openai";
 import { grammarPoints } from "@/data/grammarPoints";
-import { validateAuthSession } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, validateAuthSession } from "@/lib/auth";
 import { updateUserProgress } from "@/lib/adaptive";
 import { prisma } from "@/lib/prisma";
 import {
@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
       userTranslation,
       targetLanguage,
       grammarPointsUsed,
+      expectedTranslations,
     } = body;
 
     if (
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Try to get authenticated user for progress tracking
-    const authToken = request.cookies.get("auth-token")?.value;
+    const authToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
     let userId: string | null = null;
 
     if (authToken) {
@@ -78,6 +79,7 @@ export async function POST(request: NextRequest) {
         userTranslation,
         targetLanguage,
         grammarPointsUsed: grammarPointsUsed || [],
+        expectedTranslations: expectedTranslations || [],
       },
       grammarPoints
     );

@@ -1,13 +1,31 @@
 import OpenAI from "openai";
 import { GrammarPoint } from "@/data/grammarPoints";
+import { practiceCorpus } from "@/data/practiceCorpus";
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+let openai: OpenAI | null = null;
+
+function getOpenAIClient(): OpenAI | null {
+  if (!process.env.OPENAI_API_KEY) {
+    return null;
+  }
+
+  if (!openai) {
+    openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+  }
+
+  return openai;
+}
+
+function getPreferredModels(): string[] {
+  const configured = process.env.OPENAI_MODEL?.trim();
+  return configured
+    ? [configured, "gpt-4o-mini", "gpt-4.1-mini"]
+    : ["gpt-4o-mini", "gpt-4.1-mini"];
+}
 
 export interface SentenceGenerationRequest {
   targetGrammarPoints: string[];
-  userLevel: number; // 0-100
+  userLevel: number;
   translationDirection: "jp-to-en" | "en-to-jp";
   difficulty?: "easy" | "medium" | "hard";
 }
@@ -16,68 +34,284 @@ export interface GeneratedSentence {
   text: string;
   language: "ja" | "en";
   grammarPointsUsed: string[];
-  difficulty: number; // 1-10 scale
+  difficulty: number;
   expectedTranslations: string[];
   topic?: string;
   hints?: string[];
 }
 
-type ResponseContentItem = { type?: string; json?: unknown };
-type ResponsesObject = {
-  output?: Array<{ content?: Array<ResponseContentItem> }>;
-  output_text?: string;
-};
-
-function extractJSONFromResponse(
-  resp: ResponsesObject | unknown
-): unknown | null {
-  try {
-    const r = resp as ResponsesObject;
-    const first = r?.output?.[0]?.content?.[0] as
-      | ResponseContentItem
-      | undefined;
-    if (
-      first &&
-      first.type === "json" &&
-      Object.prototype.hasOwnProperty.call(first, "json")
-    ) {
-      return first.json as unknown;
-    }
-    const text = r?.output_text;
-    if (typeof text === "string") return JSON.parse(text);
-  } catch {
-    // ignore
-  }
-  return null;
+export interface TranslationCorrectionRequest {
+  originalText: string;
+  originalLanguage: "ja" | "en";
+  userTranslation: string;
+  targetLanguage: "ja" | "en";
+  grammarPointsUsed: string[];
+  expectedTranslations?: string[];
 }
 
-function isGeneratedPayload(value: unknown): value is {
+export interface TranslationCorrection {
+  accuracyScore: number;
+  feedback: string;
+  correctedVersion?: string;
+  grammarFeedback: string[];
+  suggestions: string[];
+}
+
+type GeneratedPayload = {
   sentence: string;
   language: "ja" | "en";
-  grammarPointsUsed?: string[];
-  difficulty?: number;
-  expectedTranslations?: string[];
+  grammarPointsUsed: string[];
+  difficulty: number;
+  expectedTranslations: string[];
   topic?: string;
   hints?: string[];
-} {
-  if (!value || typeof value !== "object") return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.sentence === "string" &&
-    (v.language === "ja" || v.language === "en")
-  );
+};
+
+type CorrectionPayload = {
+  accuracyScore: number;
+  feedback: string;
+  correctedVersion?: string | null;
+  grammarFeedback: string[];
+  suggestions: string[];
+};
+
+const sentenceSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    sentence: { type: "string" },
+    language: { type: "string", enum: ["ja", "en"] },
+    grammarPointsUsed: { type: "array", items: { type: "string" } },
+    difficulty: { type: "number" },
+    expectedTranslations: { type: "array", items: { type: "string" } },
+    topic: { type: "string" },
+    hints: { type: "array", items: { type: "string" } },
+  },
+  required: [
+    "sentence",
+    "language",
+    "grammarPointsUsed",
+    "difficulty",
+    "expectedTranslations",
+    "topic",
+    "hints",
+  ],
+} as const;
+
+const correctionSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    accuracyScore: { type: "number" },
+    feedback: { type: "string" },
+    correctedVersion: { type: ["string", "null"] },
+    grammarFeedback: { type: "array", items: { type: "string" } },
+    suggestions: { type: "array", items: { type: "string" } },
+  },
+  required: [
+    "accuracyScore",
+    "feedback",
+    "correctedVersion",
+    "grammarFeedback",
+    "suggestions",
+  ],
+} as const;
+
+function normalizeEnglish(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function isCorrectionPayload(value: unknown): value is {
-  accuracyScore?: number;
-  feedback?: string;
-  correctedVersion?: string | null;
-  grammarFeedback?: string[];
-  suggestions?: string[];
-} {
-  if (!value || typeof value !== "object") return false;
-  const v = value as Record<string, unknown>;
-  return typeof v.feedback === "string" || typeof v.accuracyScore === "number";
+function normalizeJapanese(text: string): string {
+  return text.replace(/[\s。、「」！？!?,.]/g, "").trim();
+}
+
+function tokenizeEnglish(text: string): string[] {
+  return normalizeEnglish(text).split(" ").filter(Boolean);
+}
+
+function bigrams(text: string): Set<string> {
+  const normalized = normalizeJapanese(text);
+  const grams = new Set<string>();
+  for (let i = 0; i < normalized.length - 1; i += 1) {
+    grams.add(normalized.slice(i, i + 2));
+  }
+  return grams;
+}
+
+function overlapRatio(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let overlap = 0;
+  for (const value of a) {
+    if (b.has(value)) overlap += 1;
+  }
+  return overlap / Math.max(a.size, b.size);
+}
+
+function englishSimilarity(a: string, b: string): number {
+  const aTokens = new Set(tokenizeEnglish(a));
+  const bTokens = new Set(tokenizeEnglish(b));
+  return overlapRatio(aTokens, bTokens);
+}
+
+function japaneseSimilarity(a: string, b: string): number {
+  return overlapRatio(bigrams(a), bigrams(b));
+}
+
+function clamp(value: number, min = 0, max = 1): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function getDifficultyTarget(
+  userLevel: number,
+  difficulty?: "easy" | "medium" | "hard"
+): number {
+  if (difficulty === "easy") return 2;
+  if (difficulty === "hard") return 7;
+  if (userLevel >= 75) return 7;
+  if (userLevel >= 50) return 5;
+  return 3;
+}
+
+function getCorpusCandidate(request: SentenceGenerationRequest): GeneratedSentence {
+  const matches = practiceCorpus
+    .map((entry) => {
+      const grammarMatchCount = entry.grammarPointsUsed.filter((point) =>
+        request.targetGrammarPoints.includes(point)
+      ).length;
+      const desiredLanguage = request.translationDirection === "jp-to-en" ? "ja" : "en";
+      const languageMatch = desiredLanguage === "ja" ? 1 : 1;
+      const difficultyDistance = Math.abs(
+        entry.difficulty - getDifficultyTarget(request.userLevel, request.difficulty)
+      );
+
+      return {
+        entry,
+        score: grammarMatchCount * 10 + languageMatch * 2 - difficultyDistance,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const pool = matches.slice(0, Math.min(5, matches.length));
+  const pick = pool[Math.floor(Math.random() * pool.length)]?.entry ?? practiceCorpus[0];
+  const isJapanesePrompt = request.translationDirection === "jp-to-en";
+
+  return {
+    text: isJapanesePrompt ? pick.japanese : pick.english[0],
+    language: isJapanesePrompt ? "ja" : "en",
+    grammarPointsUsed: pick.grammarPointsUsed,
+    difficulty: pick.difficulty,
+    expectedTranslations: isJapanesePrompt ? pick.english : [pick.japanese],
+    topic: pick.topic,
+    hints: pick.hints,
+  };
+}
+
+function grammarNotes(grammarPointIds: string[], grammarPoints: GrammarPoint[]): string[] {
+  return grammarPointIds
+    .map((id) => grammarPoints.find((point) => point.id === id))
+    .filter((point): point is GrammarPoint => Boolean(point))
+    .slice(0, 3)
+    .map((point) => `${point.name}: ${point.description}`);
+}
+
+function localCorrection(
+  request: TranslationCorrectionRequest,
+  grammarPoints: GrammarPoint[]
+): TranslationCorrection {
+  const expected = request.expectedTranslations?.filter(Boolean) ?? [];
+  const similarityScores = expected.map((candidate) =>
+    request.targetLanguage === "en"
+      ? englishSimilarity(request.userTranslation, candidate)
+      : japaneseSimilarity(request.userTranslation, candidate)
+  );
+  const bestIndex = similarityScores.indexOf(Math.max(...similarityScores, 0));
+  const bestExpected = expected[bestIndex] ?? expected[0];
+  const rawScore = similarityScores[bestIndex] ?? 0;
+  const accuracyScore = clamp(rawScore * 1.15 + 0.05);
+  const notes = grammarNotes(request.grammarPointsUsed, grammarPoints);
+
+  let feedback = "Solid attempt.";
+  if (accuracyScore >= 0.9) {
+    feedback = "Excellent translation. You captured the meaning and phrasing very naturally.";
+  } else if (accuracyScore >= 0.75) {
+    feedback = "Good job. Your translation keeps the main meaning, with only minor phrasing issues.";
+  } else if (accuracyScore >= 0.5) {
+    feedback = "You understood part of the sentence, but some key wording or grammar was missed.";
+  } else {
+    feedback = "The core meaning did not fully come through yet. Compare your answer with the suggested version and try again.";
+  }
+
+  const suggestions: string[] = [];
+  if (request.targetLanguage === "en") {
+    suggestions.push("Check whether every particle relationship is reflected in the English meaning.");
+    suggestions.push("Make sure tense and time words like yesterday, today, or now are preserved.");
+  } else {
+    suggestions.push("Double-check particles like は, が, を, に, and で.");
+    suggestions.push("Make sure the verb ending matches the intended tense and politeness level.");
+  }
+
+  if (notes.length > 0) {
+    suggestions.push(`Review ${notes[0].split(":")[0]} in this sentence.`);
+  }
+
+  return {
+    accuracyScore,
+    feedback,
+    correctedVersion:
+      bestExpected && accuracyScore < 0.95 ? bestExpected : undefined,
+    grammarFeedback: notes,
+    suggestions: suggestions.slice(0, 3),
+  };
+}
+
+async function createStructuredResponse<T>(params: {
+  instructions: string;
+  input: string;
+  schemaName: string;
+  schema: Record<string, unknown>;
+  maxOutputTokens: number;
+}): Promise<T> {
+  const client = getOpenAIClient();
+  if (!client) {
+    throw new Error("OpenAI client unavailable");
+  }
+
+  let lastError: unknown = null;
+
+  for (const model of getPreferredModels()) {
+    try {
+      const response = await client.responses.create({
+        model,
+        instructions: params.instructions,
+        input: params.input,
+        max_output_tokens: params.maxOutputTokens,
+        text: {
+          format: {
+            type: "json_schema",
+            name: params.schemaName,
+            strict: true,
+            schema: params.schema,
+          },
+        },
+      });
+
+      const text = response.output_text?.trim();
+      if (!text) {
+        throw new Error(`Empty response from model ${model}`);
+      }
+
+      return JSON.parse(text) as T;
+    } catch (error) {
+      lastError = error;
+      console.error(`OpenAI request failed for model ${model}:`, error);
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("OpenAI request failed");
 }
 
 export async function generateSentence(
@@ -100,99 +334,47 @@ export async function generateSentence(
   const prompt = `Generate exactly one ${sourceLanguage} sentence for Japanese language learning.
 
 Constraints:
-- User level: ${request.userLevel}/100 (adapt difficulty accordingly)
-- Target grammar points (use at least one; prefer all if natural): ${grammarDescriptions}
-- Vary topics to avoid repetition; randomly choose among: daily life, travel, food, school, work, hobbies, weather, shopping, health, technology.
-- Avoid trivial boilerplate (e.g., "私は学生です"). Keep it natural and idiomatic.
-- Provide ${targetLanguage} translations: 2–4 natural alternatives.
-- Difficulty: integer 1–10 reflecting complexity.
-- Output must be strictly valid JSON matching this schema (no extra text):
-{
-  "sentence": string,
-  "language": "${request.translationDirection === "jp-to-en" ? "ja" : "en"}",
-  "grammarPointsUsed": string[],
-  "difficulty": number,
-  "expectedTranslations": string[],
-  "topic": string,
-  "hints": string[]
-}`;
+- User level: ${request.userLevel}/100
+- Use at least one of these grammar points naturally: ${grammarDescriptions}
+- Keep the sentence practical and natural.
+- Give 2 to 4 acceptable ${targetLanguage} translations.
+- Include short learner-friendly hints.
+- Return only data that matches the schema.`;
 
-  const model = "gpt-5-nano-2025-08-07";
+  try {
+    const parsed = await createStructuredResponse<GeneratedPayload>({
+      instructions:
+        "You create short, natural Japanese-learning prompts and follow the schema exactly.",
+      input: prompt,
+      schemaName: "generated_sentence",
+      schema: sentenceSchema,
+      maxOutputTokens: 500,
+    });
 
-  const response = await openai.responses.create({
-    model,
-    input: [
-      {
-        role: "system",
-        content:
-          "You are a Japanese language learning expert. Always return strict JSON only that matches the requested schema.",
-      },
-      { role: "user", content: prompt },
-    ],
-    max_output_tokens: 500,
-    reasoning: { effort: "low" },
-  });
-
-  const parsed = extractJSONFromResponse(response);
-  if (isGeneratedPayload(parsed)) {
-    return {
-      text: parsed.sentence,
-      language: parsed.language,
-      grammarPointsUsed:
-        parsed.grammarPointsUsed || request.targetGrammarPoints,
-      difficulty: typeof parsed.difficulty === "number" ? parsed.difficulty : 5,
-      expectedTranslations: Array.isArray(parsed.expectedTranslations)
-        ? parsed.expectedTranslations
-        : [],
-      topic: typeof parsed.topic === "string" ? parsed.topic : undefined,
-      hints: Array.isArray(parsed.hints) ? parsed.hints : undefined,
-    };
+    if (
+      parsed &&
+      typeof parsed.sentence === "string" &&
+      (parsed.language === "ja" || parsed.language === "en") &&
+      Array.isArray(parsed.expectedTranslations)
+    ) {
+      return {
+        text: parsed.sentence,
+        language: parsed.language,
+        grammarPointsUsed:
+          parsed.grammarPointsUsed?.length > 0
+            ? parsed.grammarPointsUsed
+            : request.targetGrammarPoints,
+        difficulty: Number.isFinite(parsed.difficulty) ? parsed.difficulty : 5,
+        expectedTranslations: parsed.expectedTranslations,
+        topic: parsed.topic,
+        hints: parsed.hints,
+      };
+    }
+  } catch (error) {
+    console.error("Falling back to local sentence generation:", error);
   }
 
-  // Fallback with varied samples to avoid repetition
-  const samples = [
-    {
-      ja: "朝の電車はとても混んでいて、次の駅でやっと座れた。",
-      en: "The morning train was packed, and I finally found a seat at the next station.",
-    },
-    {
-      ja: "雨が降りそうだから、傘を持っていったほうがいいよ。",
-      en: "It looks like it might rain, so you should bring an umbrella.",
-    },
-    {
-      ja: "友だちと約束したから、今日は早めに仕事を切り上げるつもりだ。",
-      en: "I promised a friend, so I plan to wrap up work early today.",
-    },
-    {
-      ja: "新しいレシピを試したら、思ったより簡単でおいしかった。",
-      en: "When I tried a new recipe, it was easier and tastier than I expected.",
-    },
-  ];
-  const pick = samples[Math.floor(Math.random() * samples.length)];
-  const isJa = request.translationDirection === "jp-to-en";
-  return {
-    text: isJa ? pick.ja : pick.en,
-    language: isJa ? "ja" : "en",
-    grammarPointsUsed: request.targetGrammarPoints,
-    difficulty: 4,
-    expectedTranslations: isJa ? [pick.en] : [pick.ja],
-  };
-}
-
-export interface TranslationCorrectionRequest {
-  originalText: string;
-  originalLanguage: "ja" | "en";
-  userTranslation: string;
-  targetLanguage: "ja" | "en";
-  grammarPointsUsed: string[];
-}
-
-export interface TranslationCorrection {
-  accuracyScore: number; // 0-1
-  feedback: string;
-  correctedVersion?: string;
-  grammarFeedback: string[];
-  suggestions: string[];
+  return getCorpusCandidate(request);
 }
 
 export async function correctTranslation(
@@ -207,71 +389,46 @@ export async function correctTranslation(
     .map((gp) => `${gp.name}: ${gp.description}`)
     .join(", ");
 
-  const isJapaneseToEnglish = request.originalLanguage === "ja";
-  const focusArea = isJapaneseToEnglish
-    ? "Focus primarily on whether the user understood the Japanese grammar and meaning. Minor English style issues (like capitalization) should not significantly impact the score unless they affect meaning."
-    : "Focus on Japanese grammar accuracy, particle usage, verb forms, and natural Japanese expression. This is about learning Japanese, not English.";
+  const prompt = `Evaluate this Japanese translation practice attempt.
 
-  const prompt = `Evaluate this Japanese translation practice attempt:
-
-Original (${request.originalLanguage}): "${request.originalText}"
-User translation (${request.targetLanguage}): "${request.userTranslation}"
+Original (${request.originalLanguage}): ${request.originalText}
+User translation (${request.targetLanguage}): ${request.userTranslation}
+Reference translations: ${(request.expectedTranslations ?? []).join(" | ")}
 Grammar points involved: ${grammarContext}
 
-${focusArea}
+Score from 0 to 1. Focus on meaning first, then grammar accuracy and naturalness. Return only schema data.`;
 
-Provide detailed feedback in JSON format:
-{
-  "accuracyScore": score_from_0_to_1,
-  "feedback": "detailed explanation focusing on Japanese language learning",
-  "correctedVersion": "improved version if needed (null if translation is good)",
-  "grammarFeedback": ["specific Japanese grammar point feedback"],
-  "suggestions": ["suggestions for improving Japanese language skills"]
-}
+  try {
+    const parsed = await createStructuredResponse<CorrectionPayload>({
+      instructions:
+        "You are a Japanese teacher. Give specific, constructive feedback and follow the schema exactly.",
+      input: prompt,
+      schemaName: "translation_correction",
+      schema: correctionSchema,
+      maxOutputTokens: 600,
+    });
 
-Be encouraging and focus on Japanese language learning. Don't penalize heavily for minor English style issues when translating from Japanese.`;
-
-  const model2 = "gpt-5-nano-2025-08-07";
-
-  const response = await openai.responses.create({
-    model: model2,
-    input: [
-      {
-        role: "system",
-        content:
-          "You are a Japanese language teacher providing constructive feedback on translations. Be thorough but encouraging. Output strict JSON only.",
-      },
-      { role: "user", content: prompt },
-    ],
-    max_output_tokens: 600,
-    reasoning: { effort: "low" },
-  });
-
-  const parsed = extractJSONFromResponse(response);
-  if (!isCorrectionPayload(parsed)) {
-    return {
-      accuracyScore: 0.5,
-      feedback: "Your translation has been noted. Keep practicing!",
-      correctedVersion: undefined,
-      grammarFeedback: [],
-      suggestions: ["Continue practicing Japanese translations"],
-    };
+    if (
+      parsed &&
+      typeof parsed.accuracyScore === "number" &&
+      typeof parsed.feedback === "string" &&
+      Array.isArray(parsed.grammarFeedback) &&
+      Array.isArray(parsed.suggestions)
+    ) {
+      return {
+        accuracyScore: clamp(parsed.accuracyScore),
+        feedback: parsed.feedback,
+        correctedVersion:
+          typeof parsed.correctedVersion === "string"
+            ? parsed.correctedVersion
+            : undefined,
+        grammarFeedback: parsed.grammarFeedback,
+        suggestions: parsed.suggestions,
+      };
+    }
+  } catch (error) {
+    console.error("Falling back to local translation correction:", error);
   }
 
-  return {
-    accuracyScore:
-      typeof parsed.accuracyScore === "number" ? parsed.accuracyScore : 0.5,
-    feedback:
-      typeof parsed.feedback === "string"
-        ? parsed.feedback
-        : "Translation evaluated",
-    correctedVersion:
-      typeof parsed.correctedVersion === "string"
-        ? parsed.correctedVersion
-        : undefined,
-    grammarFeedback: Array.isArray(parsed.grammarFeedback)
-      ? parsed.grammarFeedback
-      : [],
-    suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-  };
+  return localCorrection(request, grammarPoints);
 }

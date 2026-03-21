@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { validateAuthSession } from "@/lib/auth";
+import { AUTH_COOKIE_NAME, validateAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { grammarPoints } from "@/data/grammarPoints";
 import { computeAttemptXP, getLevelFromXP } from "@/lib/progression";
@@ -7,7 +7,7 @@ import { computeAttemptXP, getLevelFromXP } from "@/lib/progression";
 export async function GET(request: NextRequest) {
   try {
     // Get authenticated user
-    const authToken = request.cookies.get("auth-token")?.value;
+    const authToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
     if (!authToken) {
       return NextResponse.json(
         { error: "Authentication required" },

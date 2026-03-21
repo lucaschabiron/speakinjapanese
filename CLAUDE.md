@@ -110,15 +110,15 @@ npm install
    - Copy `.env.example` to `.env`
    - Add your OpenAI API key
    - Configure email settings for magic links
-   - The database URL is already set for local Prisma development
+   - Set `APP_URL` to the public app origin used in magic links
 
 3. **Set up database**:
 ```bash
 # Generate Prisma client
 npx prisma generate
 
-# Push schema to database (creates tables)
-npx prisma db push
+# Apply existing migrations
+npm run db:deploy
 
 # (Optional) View database in browser
 npx prisma studio
@@ -150,18 +150,17 @@ npm run type-check
 npm run lint
 
 # Database commands
-npx prisma generate    # Generate client
-npx prisma db push     # Update database schema
-npx prisma studio      # Database GUI
-npx prisma migrate dev # Create migration
+npm run db:generate # Generate client
+npm run db:push     # Update database schema without a migration
+npm run db:studio   # Database GUI
+npm run db:migrate  # Create migration
 ```
 
 ### Environment Variables
 ```
 OPENAI_API_KEY=your_openai_key
 DATABASE_URL=your_postgresql_url
-NEXTAUTH_SECRET=your_auth_secret
-NEXTAUTH_URL=http://localhost:3000
+APP_URL=http://localhost:3000
 EMAIL_SERVER_HOST=smtp.gmail.com
 EMAIL_SERVER_PORT=587
 EMAIL_SERVER_USER=your_email

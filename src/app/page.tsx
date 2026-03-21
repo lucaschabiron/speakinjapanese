@@ -5,12 +5,12 @@ import AuthModal from "@/components/AuthModal";
 import { ModeToggle } from "@/components/theme-toggle";
 import { GrammarSelector } from "@/components/GrammarSelector";
 import { ProfileModal } from "@/components/ProfileModal";
+import { getGrammarPointById } from "@/data/grammarPoints";
 
 interface GeneratedSentence {
   text: string;
   language: "ja" | "en";
   grammarPointsUsed: string[];
-  difficulty: number;
   expectedTranslations: string[];
   topic?: string;
   hints?: string[];
@@ -42,11 +42,16 @@ export default function Home() {
   const [showGrammarSelector, setShowGrammarSelector] = useState(false);
   const [useManualSelection, setUseManualSelection] = useState(false);
   const [rateLimitError, setRateLimitError] = useState<string | null>(null);
+  const [appError, setAppError] = useState<string | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [userStats, setUserStats] = useState<{
     level?: number;
+    totalXP?: number;
+    totalAttempts?: number;
     levelInfo?: { progressPercent: number; xpToNextLevel: number };
   } | null>(null);
+  const [revealedHintCount, setRevealedHintCount] = useState(0);
+  const [progressMessage, setProgressMessage] = useState<string | null>(null);
 
   const generateNewSentence = useCallback(async () => {
     setLoading(true);
@@ -54,6 +59,9 @@ export default function Home() {
     setFeedback(null);
     setUserTranslation("");
     setRateLimitError(null);
+    setAppError(null);
+    setProgressMessage(null);
+    setRevealedHintCount(0);
     setCurrentSentence(null); // Clear current sentence to show loading state
 
     try {
@@ -79,22 +87,48 @@ export default function Home() {
         const errorData = await response.json();
         setRateLimitError(errorData.message);
       } else {
-        console.error("Error generating sentence:", response.statusText);
+        const errorData = await response.json().catch(() => null);
+        setAppError(errorData?.error || "Could not generate a sentence.");
       }
     } catch (error) {
       console.error("Error generating sentence:", error);
+      setAppError("Could not generate a sentence. Please try again.");
     } finally {
       setLoading(false);
     }
   }, [useManualSelection, selectedGrammarPoints, translationDirection]);
+
+  const refreshUserState = useCallback(async () => {
+    try {
+      const response = await fetch("/api/user-stats", { cache: "no-store" });
+
+      if (!response.ok) {
+        setIsAuthenticated(false);
+        setUserStats(null);
+        return null;
+      }
+
+      const stats = await response.json();
+      setIsAuthenticated(true);
+      setUserStats(stats);
+      return stats;
+    } catch {
+      setIsAuthenticated(false);
+      setUserStats(null);
+      return null;
+    }
+  }, []);
 
   const submitTranslation = async () => {
     if (!currentSentence || !userTranslation.trim()) return;
 
     setLoading(true);
     setRateLimitError(null);
+    setAppError(null);
+    setProgressMessage(null);
 
     try {
+      const previousStats = userStats;
       const response = await fetch("/api/correct-translation", {
         method: "POST",
         headers: {
@@ -106,6 +140,7 @@ export default function Home() {
           userTranslation: userTranslation.trim(),
           targetLanguage: translationDirection === "jp-to-en" ? "en" : "ja",
           grammarPointsUsed: currentSentence.grammarPointsUsed,
+          expectedTranslations: currentSentence.expectedTranslations,
         }),
       });
 
@@ -113,35 +148,49 @@ export default function Home() {
         const correction = await response.json();
         setFeedback(correction);
         setShowFeedback(true);
+
+        if (isAuthenticated) {
+          const latestStats = await refreshUserState();
+
+          if (previousStats && latestStats) {
+            const previousXP = previousStats.totalXP ?? 0;
+            const previousAttempts = previousStats.totalAttempts ?? 0;
+
+            const xpGain = (latestStats.totalXP ?? 0) - previousXP;
+            const attemptGain =
+              (latestStats.totalAttempts ?? 0) - previousAttempts;
+
+            if (xpGain > 0) {
+              setProgressMessage(
+                `Progress saved${attemptGain > 0 ? ` - +${xpGain} XP` : ""}`
+              );
+            } else if (attemptGain > 0) {
+              setProgressMessage("Progress saved");
+            }
+          }
+        }
       } else if (response.status === 429) {
         const errorData = await response.json();
         setRateLimitError(errorData.message);
       } else {
-        console.error("Error getting feedback:", response.statusText);
+        const errorData = await response.json().catch(() => null);
+        setAppError(errorData?.error || "Could not evaluate your translation.");
       }
     } catch (error) {
       console.error("Error getting feedback:", error);
+      setAppError("Could not evaluate your translation. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    generateNewSentence();
-    // Check if user is authenticated
-    const authToken = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("auth-token="));
-    setIsAuthenticated(!!authToken);
-    if (authToken) {
-      fetch("/api/user-stats")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => setUserStats(data))
-        .catch(() => setUserStats(null));
-    } else {
-      setUserStats(null);
-    }
+    void generateNewSentence();
   }, [generateNewSentence]);
+
+  useEffect(() => {
+    void refreshUserState();
+  }, [refreshUserState]);
 
   const getAccuracyColor = (score: number) => {
     if (score >= 0.8) return "text-green-600";
@@ -156,6 +205,21 @@ export default function Home() {
     if (score >= 0.4) return "Keep trying";
     return "Needs improvement";
   };
+
+  const visibleHints = currentSentence?.hints?.slice(0, revealedHintCount) ?? [];
+  const hiddenHintCount = Math.max(
+    0,
+    (currentSentence?.hints?.length ?? 0) - visibleHints.length
+  );
+  const revealedGrammarPoints =
+    currentSentence?.grammarPointsUsed
+      .map((id) => getGrammarPointById(id))
+      .filter(
+        (
+          point
+        ): point is NonNullable<ReturnType<typeof getGrammarPointById>> =>
+          Boolean(point)
+      ) ?? [];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 flex items-center justify-center p-4">
@@ -296,6 +360,18 @@ export default function Home() {
           </div>
         )}
 
+        {appError && !rateLimitError && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            {appError}
+          </div>
+        )}
+
+        {progressMessage && !appError && !rateLimitError && (
+          <div className="mb-6 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-green-800 dark:border-green-800 dark:bg-green-950/30 dark:text-green-200">
+            {progressMessage}
+          </div>
+        )}
+
         {/* Current Sentence or Loading State */}
         {!rateLimitError && (
           <div className="mb-8">
@@ -319,23 +395,33 @@ export default function Home() {
                         ? "English"
                         : "Japanese"}
                     </span>
-                    <span className="text-xs">
-                      Difficulty: {currentSentence.difficulty}/10
-                    </span>
                   </div>
-                  {currentSentence.hints &&
-                    currentSentence.hints.length > 0 && (
-                      <div className="mt-3 text-left">
-                        <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                          Hints:
-                        </p>
-                        <ul className="list-disc list-inside text-xs text-gray-700 dark:text-gray-300 space-y-0.5">
-                          {currentSentence.hints.slice(0, 3).map((h, i) => (
-                            <li key={i}>{h}</li>
+                  {currentSentence.hints && currentSentence.hints.length > 0 && (
+                    <div className="mt-4 text-left">
+                      {visibleHints.length > 0 && (
+                        <ul className="list-disc list-inside text-xs text-gray-700 dark:text-gray-300 space-y-0.5 mb-2">
+                          {visibleHints.map((hint, index) => (
+                            <li key={index}>{hint}</li>
                           ))}
                         </ul>
-                      </div>
-                    )}
+                      )}
+                      {hiddenHintCount > 0 && !showFeedback && (
+                        <button
+                          onClick={() =>
+                            setRevealedHintCount((count) =>
+                              Math.min(
+                                count + 1,
+                                currentSentence.hints?.length ?? count + 1
+                              )
+                            )
+                          }
+                          className="text-xs font-medium text-blue-700 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200"
+                        >
+                          Reveal {visibleHints.length === 0 ? "a hint" : "another hint"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </>
               ) : loading ? (
                 <>
@@ -370,10 +456,7 @@ export default function Home() {
             />
             <div className="mt-2 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
               {currentSentence?.expectedTranslations?.length ? (
-                <span>
-                  Expected variants:{" "}
-                  {currentSentence.expectedTranslations.length}
-                </span>
+                <span>Multiple phrasings accepted</span>
               ) : (
                 <span />
               )}
@@ -425,6 +508,23 @@ export default function Home() {
                 <div className="text-gray-800 dark:text-gray-200 leading-relaxed">
                   {feedback.feedback}
                 </div>
+                {revealedGrammarPoints.length > 0 && (
+                  <div>
+                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
+                      This sentence was testing
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {revealedGrammarPoints.map((point) => (
+                        <span
+                          key={point.id}
+                          className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
+                        >
+                          {point.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {feedback.grammarFeedback?.length > 0 && (
                   <div>
                     <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
@@ -468,6 +568,15 @@ export default function Home() {
 
         {/* Next Sentence Button */}
         <div className="flex justify-center">
+          {showFeedback && (
+            <button
+              onClick={() => setShowFeedback(false)}
+              disabled={loading}
+              className="mr-3 px-6 py-3 bg-white text-gray-800 border border-gray-200 rounded-xl hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 font-medium shadow-sm dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-600"
+            >
+              Try Again
+            </button>
+          )}
           <button
             onClick={generateNewSentence}
             disabled={loading}
@@ -476,8 +585,8 @@ export default function Home() {
             {loading
               ? "Loading..."
               : showFeedback
-              ? "Next Sentence"
-              : "New Sentence"}
+                ? "Next Sentence"
+                : "New Sentence"}
           </button>
         </div>
 

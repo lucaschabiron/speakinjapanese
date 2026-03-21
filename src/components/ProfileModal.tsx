@@ -67,10 +67,6 @@ export function ProfileModal({
     try {
       const response = await fetch("/api/auth/signout", { method: "POST" });
       if (response.ok) {
-        // Clear auth cookie
-        document.cookie =
-          "auth-token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
-        // Reload page to reset auth state
         window.location.reload();
       }
     } catch (error) {

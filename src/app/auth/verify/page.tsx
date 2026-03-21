@@ -28,11 +28,8 @@ function VerifyContent() {
         });
 
         if (response.ok) {
-          const data = await response.json();
-          
-          // Set auth cookie
-          document.cookie = `auth-token=${data.authToken}; path=/; max-age=${30 * 24 * 60 * 60}; secure; samesite=strict`;
-          
+          await response.json();
+
           setStatus('success');
           setMessage('Successfully signed in! Redirecting...');
           

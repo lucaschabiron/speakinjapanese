@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { validateAuthSession } from '@/lib/auth';
+import { AUTH_COOKIE_NAME, validateAuthSession } from '@/lib/auth';
 import { getUserLearningProfile } from '@/lib/adaptive';
 
 export async function GET(request: NextRequest) {
   try {
-    const authToken = request.cookies.get('auth-token')?.value;
+    const authToken = request.cookies.get(AUTH_COOKIE_NAME)?.value;
 
     if (!authToken) {
       return NextResponse.json(

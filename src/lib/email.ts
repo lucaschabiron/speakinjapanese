@@ -1,5 +1,9 @@
 import nodemailer from 'nodemailer';
 
+function getAppUrl(): string {
+  return process.env.APP_URL ?? process.env.NEXTAUTH_URL ?? 'http://localhost:3000';
+}
+
 const transporter = nodemailer.createTransport({
   host: process.env.EMAIL_SERVER_HOST,
   port: parseInt(process.env.EMAIL_SERVER_PORT || '587'),
@@ -11,7 +15,7 @@ const transporter = nodemailer.createTransport({
 });
 
 export async function sendMagicLink(email: string, token: string): Promise<void> {
-  const magicLinkUrl = `${process.env.NEXTAUTH_URL}/auth/verify?token=${token}`;
+  const magicLinkUrl = `${getAppUrl()}/auth/verify?token=${token}`;
 
   const mailOptions = {
     from: process.env.EMAIL_FROM,

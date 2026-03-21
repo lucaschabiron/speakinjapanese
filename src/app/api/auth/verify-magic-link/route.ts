@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { validateMagicLinkToken, createAuthSession } from '@/lib/auth';
+import {
+  AUTH_COOKIE_NAME,
+  exchangeMagicLinkForAuthToken,
+  getAuthCookieOptions,
+} from '@/lib/auth';
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,22 +16,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const userId = await validateMagicLinkToken(token);
+    const authToken = await exchangeMagicLinkForAuthToken(token);
 
-    if (!userId) {
+    if (!authToken) {
       return NextResponse.json(
         { error: 'Invalid or expired magic link' },
         { status: 401 }
       );
     }
 
-    // Create long-term auth session
-    const authToken = await createAuthSession(userId);
-
-    return NextResponse.json({
-      message: 'Successfully authenticated',
-      authToken
+    const response = NextResponse.json({
+      message: 'Successfully authenticated'
     });
+
+    response.cookies.set(AUTH_COOKIE_NAME, authToken, getAuthCookieOptions());
+
+    return response;
   } catch (error) {
     console.error('Error verifying magic link:', error);
     return NextResponse.json(
