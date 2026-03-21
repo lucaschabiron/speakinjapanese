@@ -13,6 +13,7 @@ import {
   getNextPlacementQuestion,
   readPlacementResult,
   serializePlacementResult,
+  shufflePlacementQuestion,
   updatePlacementEstimate,
   type PlacementAnswerRecord,
   type PlacementQuestion,
@@ -310,7 +311,7 @@ export default function Home() {
     setPlacementStep(0);
     setPlacementUsedQuestionIds([]);
     setPlacementAnswers([]);
-    setPlacementQuestion(firstQuestion);
+    setPlacementQuestion(shufflePlacementQuestion(firstQuestion));
     setPlacementRecommended(null);
     setShowStartingPointModal(true);
   };
@@ -368,7 +369,7 @@ export default function Home() {
 
     setPlacementEstimate(nextEstimate);
     setPlacementStep(nextStep);
-    setPlacementQuestion(nextQuestion);
+    setPlacementQuestion(shufflePlacementQuestion(nextQuestion));
     setPlacementUsedQuestionIds(nextUsedIds);
     setPlacementAnswers(nextAnswers);
   };

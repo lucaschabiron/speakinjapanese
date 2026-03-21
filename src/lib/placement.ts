@@ -318,3 +318,23 @@ export function finalizePlacementResult(
 
   return getPlacementResult(finalEstimate);
 }
+
+export function shufflePlacementQuestion(
+  question: PlacementQuestion | null
+): PlacementQuestion | null {
+  if (!question) return null;
+
+  const choices = [...question.choices];
+
+  for (let index = choices.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    const current = choices[index];
+    choices[index] = choices[swapIndex];
+    choices[swapIndex] = current;
+  }
+
+  return {
+    ...question,
+    choices,
+  };
+}
