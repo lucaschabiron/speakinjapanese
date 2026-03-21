@@ -23,6 +23,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const user = (await prisma.user.findUnique({
+      where: { id: userId },
+    })) as ({ placementLevel?: number; placementLabel?: string } | null);
+
     // Get user's practice attempts
     const attempts = await prisma.practiceAttempt.findMany({
       where: { userId },
@@ -100,6 +104,8 @@ export async function GET(request: NextRequest) {
       weakGrammarPoints,
       totalXP,
       level: levelInfo.level,
+      placementLevel: user?.placementLevel ?? 25,
+      placementLabel: user?.placementLabel ?? "Complete beginner",
       levelInfo: {
         level: levelInfo.level,
         currentLevelXP: levelInfo.currentLevelXP,

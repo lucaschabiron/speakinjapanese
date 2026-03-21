@@ -16,6 +16,8 @@ model User {
   // User profile data
   overallLevel   Int    @default(0) // 0-100 scale
   jlptEstimate   String @default("N5") // N5, N4, N3, N2, N1
+  placementLevel Int    @default(25)
+  placementLabel String @default("Complete beginner")
   
   // Relations
   sessions        Session[]

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { X, User, TrendingUp, TrendingDown, LogOut, Award } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getPlacementLabel } from "@/lib/placement";
 
 interface UserStats {
   totalAttempts: number;
@@ -19,6 +20,8 @@ interface UserStats {
   }>;
   totalXP: number;
   level: number;
+  placementLevel?: number;
+  placementLabel?: string;
   levelInfo?: {
     level: number;
     currentLevelXP: number;
@@ -41,6 +44,8 @@ export function ProfileModal({
 }: ProfileModalProps) {
   const [userStats, setUserStats] = useState<UserStats | null>(null);
   const [loading, setLoading] = useState(false);
+  const [savingPlacement, setSavingPlacement] = useState(false);
+  const [placementDraft, setPlacementDraft] = useState(25);
 
   useEffect(() => {
     if (isOpen && isAuthenticated) {
@@ -55,6 +60,7 @@ export function ProfileModal({
       if (response.ok) {
         const stats = await response.json();
         setUserStats(stats);
+        setPlacementDraft(stats.placementLevel ?? 25);
       }
     } catch (error) {
       console.error("Error fetching user stats:", error);
@@ -71,6 +77,30 @@ export function ProfileModal({
       }
     } catch (error) {
       console.error("Error signing out:", error);
+    }
+  };
+
+  const updatePlacement = async (placementLevel: number) => {
+    setSavingPlacement(true);
+    try {
+      const response = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          placementLevel,
+          placementLabel: getPlacementLabel(placementLevel),
+        }),
+      });
+
+      if (response.ok) {
+        await fetchUserStats();
+      }
+    } catch (error) {
+      console.error("Error updating placement:", error);
+    } finally {
+      setSavingPlacement(false);
     }
   };
 
@@ -195,6 +225,53 @@ export function ProfileModal({
                   </div>
                   <div className="text-sm text-gray-600 dark:text-gray-400">
                     Average Accuracy
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-semibold text-gray-800 dark:text-gray-200">
+                      Starting Point
+                    </h4>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Adjust where sentence selection starts when you are still ramping up your account.
+                    </p>
+                  </div>
+                  {savingPlacement && (
+                    <div className="text-xs text-gray-500 dark:text-gray-400">
+                      Saving...
+                    </div>
+                  )}
+                </div>
+                <div className="grid gap-2">
+                  <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
+                    <div className="mb-3 flex items-center justify-between text-sm">
+                      <span className="text-gray-600 dark:text-gray-400">Placement level</span>
+                      <span className="font-medium text-gray-800 dark:text-gray-200">
+                        {placementDraft}/100 - {getPlacementLabel(placementDraft)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={10}
+                      max={90}
+                      step={1}
+                      value={placementDraft}
+                      onChange={(event) => setPlacementDraft(Number(event.target.value))}
+                      className="w-full"
+                      disabled={savingPlacement}
+                    />
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        onClick={() => updatePlacement(placementDraft)}
+                        disabled={savingPlacement || placementDraft === (userStats?.placementLevel ?? 25)}
+                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Save placement
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

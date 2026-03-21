@@ -6,6 +6,18 @@ import { ModeToggle } from "@/components/theme-toggle";
 import { GrammarSelector } from "@/components/GrammarSelector";
 import { ProfileModal } from "@/components/ProfileModal";
 import { getGrammarPointById } from "@/data/grammarPoints";
+import {
+  PLACEMENT_STORAGE_KEY,
+  defaultPlacement,
+  finalizePlacementResult,
+  getNextPlacementQuestion,
+  readPlacementResult,
+  serializePlacementResult,
+  updatePlacementEstimate,
+  type PlacementAnswerRecord,
+  type PlacementQuestion,
+  type PlacementResult,
+} from "@/lib/placement";
 
 interface GeneratedSentence {
   text: string;
@@ -48,10 +60,21 @@ export default function Home() {
     level?: number;
     totalXP?: number;
     totalAttempts?: number;
+    placementLevel?: number;
+    placementLabel?: string;
     levelInfo?: { progressPercent: number; xpToNextLevel: number };
   } | null>(null);
   const [revealedHintCount, setRevealedHintCount] = useState(0);
   const [progressMessage, setProgressMessage] = useState<string | null>(null);
+  const [showStartingPointModal, setShowStartingPointModal] = useState(false);
+  const [startingPoint, setStartingPoint] = useState<PlacementResult>(defaultPlacement);
+  const [placementQuestion, setPlacementQuestion] =
+    useState<PlacementQuestion | null>(null);
+  const [placementUsedQuestionIds, setPlacementUsedQuestionIds] = useState<string[]>([]);
+  const [placementEstimate, setPlacementEstimate] = useState(defaultPlacement.level);
+  const [placementStep, setPlacementStep] = useState(0);
+  const [placementAnswers, setPlacementAnswers] = useState<PlacementAnswerRecord[]>([]);
+  const [placementRecommended, setPlacementRecommended] = useState<PlacementResult | null>(null);
 
   const generateNewSentence = useCallback(async () => {
     setLoading(true);
@@ -75,7 +98,7 @@ export default function Home() {
             useManualSelection && selectedGrammarPoints.length > 0
               ? selectedGrammarPoints
               : undefined, // Let API use adaptive selection or defaults
-          userLevel: 25, // Default beginner level
+          userLevel: startingPoint.level,
           translationDirection,
         }),
       });
@@ -96,7 +119,12 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, [useManualSelection, selectedGrammarPoints, translationDirection]);
+  }, [
+    startingPoint.level,
+    useManualSelection,
+    selectedGrammarPoints,
+    translationDirection,
+  ]);
 
   const refreshUserState = useCallback(async () => {
     try {
@@ -192,6 +220,61 @@ export default function Home() {
     void refreshUserState();
   }, [refreshUserState]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const saved = window.localStorage.getItem(PLACEMENT_STORAGE_KEY);
+    if (!saved) return;
+
+    setStartingPoint(readPlacementResult(saved));
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !userStats || typeof window === "undefined") return;
+
+    if ((userStats.totalAttempts ?? 0) > 0) return;
+
+    const accountAlreadyConfigured =
+      (userStats.placementLevel ?? defaultPlacement.level) !==
+        defaultPlacement.level ||
+      (userStats.placementLabel ?? defaultPlacement.label) !==
+        defaultPlacement.label;
+
+    if (accountAlreadyConfigured) return;
+
+    const saved = window.localStorage.getItem(PLACEMENT_STORAGE_KEY);
+    if (!saved) return;
+
+    const selected = readPlacementResult(saved);
+    const alreadySaved =
+      userStats.placementLevel === selected.level &&
+      userStats.placementLabel === selected.label;
+
+    if (alreadySaved) return;
+
+    const syncPlacement = async () => {
+      try {
+        const response = await fetch("/api/user/profile", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            placementLevel: selected.level,
+            placementLabel: selected.label,
+          }),
+        });
+
+        if (response.ok) {
+          await refreshUserState();
+          setProgressMessage("Placement saved to your account.");
+        }
+      } catch (error) {
+        console.error("Error syncing placement:", error);
+      }
+    };
+
+    void syncPlacement();
+  }, [isAuthenticated, refreshUserState, userStats]);
+
   const getAccuracyColor = (score: number) => {
     if (score >= 0.8) return "text-green-600";
     if (score >= 0.6) return "text-yellow-600";
@@ -204,6 +287,90 @@ export default function Home() {
     if (score >= 0.6) return "Good effort";
     if (score >= 0.4) return "Keep trying";
     return "Needs improvement";
+  };
+
+  const saveStartingPoint = (selected: PlacementResult) => {
+    setStartingPoint(selected);
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(
+        PLACEMENT_STORAGE_KEY,
+        serializePlacementResult(selected)
+      );
+    }
+
+    setShowStartingPointModal(false);
+    setProgressMessage(`Placement set: ${selected.label}`);
+    void generateNewSentence();
+  };
+
+  const openPlacementTest = () => {
+    const firstQuestion = getNextPlacementQuestion(defaultPlacement.level, []);
+    setPlacementEstimate(defaultPlacement.level);
+    setPlacementStep(0);
+    setPlacementUsedQuestionIds([]);
+    setPlacementAnswers([]);
+    setPlacementQuestion(firstQuestion);
+    setPlacementRecommended(null);
+    setShowStartingPointModal(true);
+  };
+
+  const submitPlacementAnswer = (choiceId: string) => {
+    if (!placementQuestion) return;
+
+    const choice = placementQuestion.choices.find((item) => item.id === choiceId);
+    if (!choice) return;
+
+    const nextEstimate = updatePlacementEstimate(
+      placementEstimate,
+      placementQuestion.difficulty,
+      choice.isCorrect
+    );
+    const nextUsedIds = [...placementUsedQuestionIds, placementQuestion.id];
+    const nextAnswers = [
+      ...placementAnswers,
+      {
+        questionId: placementQuestion.id,
+        difficulty: placementQuestion.difficulty,
+        isCorrect: choice.isCorrect,
+      },
+    ];
+    const nextStep = placementStep + 1;
+
+    if (nextStep >= 15) {
+      const recommended = finalizePlacementResult(nextAnswers, nextEstimate);
+
+      setPlacementEstimate(nextEstimate);
+      setPlacementStep(nextStep);
+      setPlacementRecommended(recommended);
+      setPlacementQuestion(null);
+      setPlacementUsedQuestionIds(nextUsedIds);
+      setPlacementAnswers(nextAnswers);
+      return;
+    }
+
+    const nextQuestion = getNextPlacementQuestion(
+      nextEstimate,
+      nextUsedIds,
+      choice.isCorrect
+    );
+
+    if (!nextQuestion) {
+      const recommended = finalizePlacementResult(nextAnswers, nextEstimate);
+      setPlacementRecommended(recommended);
+      setPlacementQuestion(null);
+      setPlacementEstimate(nextEstimate);
+      setPlacementStep(nextStep);
+      setPlacementUsedQuestionIds(nextUsedIds);
+      setPlacementAnswers(nextAnswers);
+      return;
+    }
+
+    setPlacementEstimate(nextEstimate);
+    setPlacementStep(nextStep);
+    setPlacementQuestion(nextQuestion);
+    setPlacementUsedQuestionIds(nextUsedIds);
+    setPlacementAnswers(nextAnswers);
   };
 
   const visibleHints = currentSentence?.hints?.slice(0, revealedHintCount) ?? [];
@@ -281,25 +448,46 @@ export default function Home() {
         </div>
 
         {/* Grammar Selection Options */}
-        <div className="flex justify-center mb-6">
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={useManualSelection}
-                onChange={(e) => setUseManualSelection(e.target.checked)}
-                className="w-4 h-4"
-              />
-              Manual grammar selection
-            </label>
-            {useManualSelection && (
-              <GrammarSelector
-                selectedGrammarPoints={selectedGrammarPoints}
-                onSelectionChange={setSelectedGrammarPoints}
-                isOpen={showGrammarSelector}
-                onOpenChange={setShowGrammarSelector}
-              />
-            )}
+        <div className="mb-6 space-y-3">
+          {!isAuthenticated && (
+            <>
+              <div className="flex justify-center">
+                <button
+                  onClick={openPlacementTest}
+                  className="rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200 dark:hover:bg-blue-900/40"
+                >
+                  I already know some Japanese
+                </button>
+              </div>
+
+              <div className="text-center text-xs text-gray-500 dark:text-gray-400">
+                {startingPoint.level === defaultPlacement.level
+                  ? "Take a quick placement test so the app starts closer to your level."
+                  : `Placement selected: ${startingPoint.label}. This will be saved when you create an account.`}
+              </div>
+            </>
+          )}
+
+          <div className="flex justify-center">
+            <div className="flex items-center gap-4">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={useManualSelection}
+                  onChange={(e) => setUseManualSelection(e.target.checked)}
+                  className="w-4 h-4"
+                />
+                Manual grammar selection
+              </label>
+              {useManualSelection && (
+                <GrammarSelector
+                  selectedGrammarPoints={selectedGrammarPoints}
+                  onSelectionChange={setSelectedGrammarPoints}
+                  isOpen={showGrammarSelector}
+                  onOpenChange={setShowGrammarSelector}
+                />
+              )}
+            </div>
           </div>
         </div>
 
@@ -600,6 +788,99 @@ export default function Home() {
           onClose={() => setShowProfileModal(false)}
           isAuthenticated={isAuthenticated}
         />
+
+        {showStartingPointModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-xl rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-800">
+              <div className="mb-5 flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+                    Quick placement test
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+                    Answer a few quick questions and we will start practice closer to what you already know.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setShowStartingPointModal(false)}
+                  className="rounded-lg p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                >
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {placementRecommended ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950/30">
+                    <div className="text-sm font-medium text-blue-700 dark:text-blue-200">
+                      Recommended starting point
+                    </div>
+                    <div className="mt-1 text-xl font-semibold text-gray-900 dark:text-gray-100">
+                      {placementRecommended.label}
+                    </div>
+                    <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                      Estimated placement level: {placementRecommended.level}/100
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-3">
+                    <button
+                      onClick={openPlacementTest}
+                      className="rounded-xl border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+                    >
+                      Retake test
+                    </button>
+                    <button
+                      onClick={() => saveStartingPoint(placementRecommended)}
+                      className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                    >
+                      Use this starting point
+                    </button>
+                  </div>
+                </div>
+              ) : placementQuestion ? (
+                <div className="space-y-4">
+                  <div className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    Question {placementStep + 1} of 15
+                  </div>
+                  <div className="text-lg font-medium text-gray-900 dark:text-gray-100">
+                    {placementQuestion.prompt}
+                  </div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">
+                    Testing: {placementQuestion.grammarFocus}
+                  </div>
+                  <div className="space-y-3">
+                    {placementQuestion.choices.map((choice) => (
+                      <button
+                        key={choice.id}
+                        onClick={() => submitPlacementAnswer(choice.id)}
+                        className="w-full rounded-xl border border-gray-200 bg-white p-4 text-left text-sm text-gray-800 transition-colors hover:border-blue-200 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:border-gray-600 dark:hover:bg-gray-700"
+                      >
+                        {choice.text}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300">
+                    We will ask a few quick multiple-choice questions and recommend a better starting point than the default beginner path.
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      onClick={openPlacementTest}
+                      className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                    >
+                      Start test
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

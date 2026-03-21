@@ -12,6 +12,22 @@ import {
   getRateLimitIdentifier,
 } from "@/lib/rate-limit";
 
+function getDefaultGrammarPointsForLevel(userLevel: number): string[] {
+  if (userLevel >= 70) {
+    return ["passive_form", "noni", "tame_ni"];
+  }
+
+  if (userLevel >= 55) {
+    return ["te_form", "te_iru", "conditional_tara"];
+  }
+
+  if (userLevel >= 40) {
+    return ["past_tense", "particle_ni", "i_adjectives"];
+  }
+
+  return ["particle_wa", "present_tense", "desu_dearu"];
+}
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -72,16 +88,17 @@ export async function POST(request: NextRequest) {
       try {
         const profile = await getUserLearningProfile(userId);
         targetGrammarPoints = selectAdaptiveGrammarPoints(profile);
-        userLevel = profile.overallLevel;
+        userLevel =
+          profile.totalAttempts > 0 ? Math.max(profile.overallLevel, 25) : profile.placementLevel;
       } catch {
         console.log("Failed to get adaptive grammar points, using defaults");
         // Fall back to defaults if adaptive learning fails
-        targetGrammarPoints = ["particle_wa", "present_tense", "desu_dearu"];
+        targetGrammarPoints = getDefaultGrammarPointsForLevel(userLevel || 25);
         userLevel = userLevel || 25;
       }
     } else {
       // Use defaults for anonymous users without manual selection
-      targetGrammarPoints = ["particle_wa", "present_tense", "desu_dearu"];
+      targetGrammarPoints = getDefaultGrammarPointsForLevel(userLevel || 25);
       userLevel = userLevel || 25;
     }
 

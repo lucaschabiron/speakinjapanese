@@ -18,6 +18,9 @@ export interface UserLearningProfile {
   userId: string;
   overallLevel: number;
   jlptEstimate: JLPTLevel;
+  placementLevel: number;
+  placementLabel: string;
+  totalAttempts: number;
   weakGrammarPoints: string[];
   strongGrammarPoints: string[];
   averageAccuracy: number;
@@ -45,6 +48,11 @@ export async function getUserLearningProfile(
     user.grammarMastery as unknown as GrammarMasteryRecord[];
   const recentAttempts: PracticeAttemptRecord[] =
     user.practiceAttempts as unknown as PracticeAttemptRecord[];
+  const placementLevel =
+    (user as typeof user & { placementLevel?: number }).placementLevel ?? 25;
+  const placementLabel =
+    (user as typeof user & { placementLabel?: string }).placementLabel ??
+    "Complete beginner";
 
   // Calculate average accuracy from recent attempts
   const averageAccuracy =
@@ -76,6 +84,9 @@ export async function getUserLearningProfile(
     userId,
     overallLevel: user.overallLevel,
     jlptEstimate: user.jlptEstimate as JLPTLevel,
+    placementLevel,
+    placementLabel,
+    totalAttempts: recentAttempts.length,
     weakGrammarPoints,
     strongGrammarPoints,
     averageAccuracy,
