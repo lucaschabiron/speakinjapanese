@@ -646,7 +646,7 @@ export default function Home() {
     : "New here? Take the quick placement test so practice starts closer to what you already know.";
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 flex items-start justify-center px-4 py-4 sm:py-8">
+    <div className="min-h-screen bg-gradient-to-br from-rose-50 via-pink-50 to-fuchsia-100 dark:from-gray-900 dark:via-rose-950/30 dark:to-gray-800 flex items-start justify-center px-4 py-4 sm:py-8">
       <div className={`w-full max-w-3xl rounded-2xl border border-gray-100 bg-white p-5 shadow-lg dark:border-gray-700 dark:bg-gray-800 sm:p-8 ${showFeedback ? "pb-28 sm:pb-8" : ""}`}>
         <div className="mb-6 sm:mb-7">
           <div className="flex justify-between items-center">
@@ -661,7 +661,7 @@ export default function Home() {
                   </div>
                   <div className="w-28 h-2 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-blue-600"
+                        className="h-full bg-rose-500"
                       style={{
                         width: `${userStats.levelInfo?.progressPercent ?? 0}%`,
                       }}
@@ -675,7 +675,7 @@ export default function Home() {
               {!isAuthenticated ? (
                 <button
                   onClick={() => setShowAuthModal(true)}
-                  className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  className="px-4 py-2 text-sm bg-rose-500 text-white rounded-lg hover:bg-rose-600 transition-colors"
                 >
                   Sign In
                 </button>
@@ -711,7 +711,7 @@ export default function Home() {
               <div className="flex justify-center">
                 <button
                   onClick={openPlacementTest}
-                  className="rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200 dark:hover:bg-blue-900/40"
+                  className="rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-200 dark:hover:bg-rose-900/40"
                 >
                   I already know some Japanese
                 </button>
@@ -802,7 +802,7 @@ export default function Home() {
         {/* Current Sentence or Loading State */}
         {!rateLimitError && (
           <div className="mb-6 sm:mb-7">
-            <div className="rounded-xl border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50 p-5 transition-all duration-300 dark:border-blue-800 dark:from-blue-900/20 dark:to-indigo-900/20 sm:p-7">
+            <div className="rounded-xl border border-rose-100 bg-gradient-to-r from-rose-50 to-pink-50 p-5 transition-all duration-300 dark:border-rose-800 dark:from-rose-950/20 dark:to-pink-950/20 sm:p-7">
               {currentSentence ? (
                 <>
                   <div className="mb-2">
@@ -835,7 +835,7 @@ export default function Home() {
                               )
                             )
                           }
-                          className="text-xs font-medium text-blue-700 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200"
+                           className="text-xs font-medium text-rose-700 hover:text-rose-800 dark:text-rose-300 dark:hover:text-rose-200"
                         >
                           Reveal {visibleHints.length === 0 ? "a hint" : "another hint"}
                         </button>
@@ -846,7 +846,7 @@ export default function Home() {
               ) : loading ? (
                 <>
                   <div className="flex items-center justify-center mb-3">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-500"></div>
                   </div>
                   <p className="text-lg text-gray-600 dark:text-gray-400 font-medium">
                     Generating new sentence...
@@ -861,7 +861,7 @@ export default function Home() {
         {currentSentence && !rateLimitError && canResubmit && (
           <div className="mb-6">
             {translationDirection === "en-to-jp" && (
-              <div className="mb-3 rounded-xl border border-blue-100 bg-blue-50/80 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950/20">
+              <div className="mb-3 rounded-xl border border-rose-100 bg-rose-50/80 px-4 py-3 text-sm dark:border-rose-900 dark:bg-rose-950/20">
                 <div className="flex flex-wrap gap-2">
                   {[
                     "Romaji -> kana live",
@@ -871,13 +871,13 @@ export default function Home() {
                   ].map((item) => (
                     <span
                       key={item}
-                      className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+                      className="rounded-full border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-900/30 dark:text-rose-200"
                     >
                       {item}
                     </span>
                   ))}
                 </div>
-                <p className="mt-3 leading-relaxed text-blue-900 dark:text-blue-100">
+                <p className="mt-3 leading-relaxed text-rose-900 dark:text-rose-100">
                   There is not just one perfect answer. Aim for a natural Japanese translation that captures the meaning.
                 </p>
               </div>
@@ -898,7 +898,7 @@ export default function Home() {
                     ? "Type in romaji, kana, or kanji..."
                     : "Enter your translation..."
               }
-              className="w-full rounded-xl border border-gray-200 bg-gray-50/50 px-5 py-4 text-lg leading-relaxed text-gray-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700/50 dark:text-gray-200"
+              className="w-full rounded-xl border border-rose-200/60 bg-white/70 px-5 py-4 text-lg leading-relaxed text-gray-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-rose-400 dark:border-gray-600 dark:bg-gray-700/50 dark:text-gray-200"
               rows={4}
               disabled={loading}
             />
@@ -919,7 +919,7 @@ export default function Home() {
               <button
                 onClick={submitTranslation}
                 disabled={!userTranslation.trim() || loading}
-                className="rounded-xl bg-blue-600 px-6 py-3 text-base font-medium text-white shadow-lg transition-all duration-200 hover:bg-blue-700 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 sm:px-8"
+                className="rounded-xl bg-rose-500 px-6 py-3 text-base font-medium text-white shadow-lg transition-all duration-200 hover:bg-rose-600 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 sm:px-8"
               >
                 {loading
                   ? "Checking..."
@@ -1012,15 +1012,15 @@ export default function Home() {
               )}
 
               {feedback.progressUpdate && feedback.progressUpdate.masteryChanges.length > 0 && (
-                <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-4 dark:border-blue-900 dark:bg-blue-950/20">
-                  <p className="text-sm font-medium text-blue-900 dark:text-blue-100">
+                <div className="rounded-xl border border-pink-200 bg-pink-50/80 p-4 dark:border-pink-900 dark:bg-pink-950/20">
+                  <p className="text-sm font-medium text-pink-900 dark:text-pink-100">
                     Progress from this answer
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {feedback.progressUpdate.masteryChanges.map((change) => (
                       <span
                         key={change.id}
-                        className="rounded-full border border-blue-200 bg-white px-3 py-1 text-xs font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-900/30 dark:text-blue-200"
+                        className="rounded-full border border-pink-200 bg-white px-3 py-1 text-xs font-medium text-pink-700 dark:border-pink-800 dark:bg-pink-900/30 dark:text-pink-200"
                       >
                         {change.name} {change.delta > 0 ? `+${change.delta}` : change.delta}
                       </span>
@@ -1080,7 +1080,7 @@ export default function Home() {
                       {revealedGrammarPoints.map((point) => (
                         <span
                           key={point.id}
-                          className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200"
+                          className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
                         >
                           {point.name}
                         </span>
@@ -1151,7 +1151,7 @@ export default function Home() {
               {canResubmit && (
                 <button
                   onClick={jumpToAnswerBox}
-                  className="flex-1 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-200 dark:hover:bg-blue-950/60"
+                  className="flex-1 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200 dark:hover:bg-rose-950/60"
                 >
                   Revise answer
                 </button>
@@ -1203,8 +1203,8 @@ export default function Home() {
 
               {placementRecommended ? (
                 <div className="space-y-4">
-                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950/30">
-                    <div className="text-sm font-medium text-blue-700 dark:text-blue-200">
+                    <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 dark:border-rose-800 dark:bg-rose-950/30">
+                      <div className="text-sm font-medium text-rose-700 dark:text-rose-200">
                       Recommended starting point
                     </div>
                     <div className="mt-1 text-xl font-semibold text-gray-900 dark:text-gray-100">
@@ -1224,7 +1224,7 @@ export default function Home() {
                     </button>
                     <button
                       onClick={() => saveStartingPoint(placementRecommended)}
-                      className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                        className="rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-600"
                     >
                       Use this starting point
                     </button>
@@ -1246,7 +1246,7 @@ export default function Home() {
                       <button
                         key={choice.id}
                         onClick={() => submitPlacementAnswer(choice.id)}
-                        className="w-full rounded-xl border border-gray-200 bg-white p-4 text-left text-sm text-gray-800 transition-colors hover:border-blue-200 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:border-gray-600 dark:hover:bg-gray-700"
+                        className="w-full rounded-xl border border-gray-200 bg-white p-4 text-left text-sm text-gray-800 transition-colors hover:border-rose-200 hover:bg-rose-50/40 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 dark:hover:border-gray-600 dark:hover:bg-gray-700"
                       >
                         {choice.text}
                       </button>
@@ -1261,7 +1261,7 @@ export default function Home() {
                   <div className="flex justify-end">
                     <button
                       onClick={openPlacementTest}
-                      className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                        className="rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-600"
                     >
                       Start test
                     </button>

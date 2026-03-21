@@ -105,7 +105,7 @@ export function ProfileModal({
             </p>
             <Button
               onClick={onClose}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
+              className="bg-rose-500 hover:bg-rose-600 text-white"
             >
               Sign In to Continue
             </Button>
@@ -121,8 +121,8 @@ export function ProfileModal({
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-blue-100 dark:bg-blue-900/30 rounded-full flex items-center justify-center">
-              <User className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+            <div className="w-10 h-10 bg-rose-100 dark:bg-rose-900/30 rounded-full flex items-center justify-center">
+              <User className="w-5 h-5 text-rose-600 dark:text-rose-300" />
             </div>
             <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200">
               Your Profile
@@ -140,20 +140,20 @@ export function ProfileModal({
         <div className="p-6 space-y-6 overflow-y-auto max-h-[60vh]">
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-500"></div>
             </div>
           ) : userStats ? (
             <>
               {/* XP and Level */}
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-xl p-6 border border-blue-100 dark:border-blue-800">
+              <div className="bg-gradient-to-r from-rose-50 to-pink-50 dark:from-rose-950/20 dark:to-pink-950/20 rounded-xl p-6 border border-rose-100 dark:border-rose-800">
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2">
-                    <Award className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                    <Award className="w-5 h-5 text-rose-600 dark:text-rose-300" />
                     <h4 className="font-semibold text-gray-800 dark:text-gray-200">
                       Level & Experience
                     </h4>
                   </div>
-                  <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+                  <div className="text-2xl font-bold text-rose-600 dark:text-rose-300">
                     Level {userStats.level}
                   </div>
                 </div>
@@ -176,7 +176,7 @@ export function ProfileModal({
                   </div>
                   <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
                     <div
-                      className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                        className="bg-rose-500 h-2 rounded-full transition-all duration-300"
                       style={{ width: `${progressPercent}%` }}
                     ></div>
                   </div>
@@ -230,7 +230,7 @@ export function ProfileModal({
                           onClose();
                           onOpenPlacementTest();
                         }}
-                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                        className="rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-600"
                       >
                         Retake placement test
                       </button>
