@@ -49,6 +49,9 @@ export default function Home() {
     useState<GeneratedSentence | null>(null);
   const [userTranslation, setUserTranslation] = useState("");
   const [feedback, setFeedback] = useState<TranslationCorrection | null>(null);
+  const [previousFeedback, setPreviousFeedback] =
+    useState<TranslationCorrection | null>(null);
+  const [submittedTranslation, setSubmittedTranslation] = useState("");
   const [translationDirection, setTranslationDirection] = useState<
     "jp-to-en" | "en-to-jp"
   >("jp-to-en");
@@ -88,6 +91,8 @@ export default function Home() {
     setLoading(true);
     setShowFeedback(false);
     setFeedback(null);
+    setPreviousFeedback(null);
+    setSubmittedTranslation("");
     setUserTranslation("");
     setRateLimitError(null);
     setAppError(null);
@@ -165,6 +170,7 @@ export default function Home() {
 
     try {
       const previousStats = userStats;
+      const priorFeedback = feedback;
       const response = await fetch("/api/correct-translation", {
         method: "POST",
         headers: {
@@ -182,6 +188,8 @@ export default function Home() {
 
       if (response.ok) {
         const correction = await response.json();
+        setPreviousFeedback(priorFeedback);
+        setSubmittedTranslation(userTranslation.trim());
         setFeedback(correction);
         setShowFeedback(true);
 
@@ -309,6 +317,70 @@ export default function Home() {
         { label: "Naturalness", value: feedback.naturalnessScore },
       ]
     : [];
+
+  const retryComparison =
+    feedback && previousFeedback
+      ? [
+          {
+            label: "Overall",
+            delta: Math.round(
+              (feedback.accuracyScore - previousFeedback.accuracyScore) * 100
+            ),
+          },
+          {
+            label: "Meaning",
+            delta: Math.round(
+              (feedback.meaningScore - previousFeedback.meaningScore) * 100
+            ),
+          },
+          {
+            label: "Grammar",
+            delta: Math.round(
+              (feedback.grammarScore - previousFeedback.grammarScore) * 100
+            ),
+          },
+          {
+            label: "Naturalness",
+            delta: Math.round(
+              (feedback.naturalnessScore - previousFeedback.naturalnessScore) * 100
+            ),
+          },
+        ]
+      : [];
+  const positiveRetryChanges = retryComparison.filter((item) => item.delta > 0);
+  const negativeRetryChanges = retryComparison.filter((item) => item.delta < 0);
+
+  const tokenizeForDiff = (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return [] as string[];
+
+    return /[A-Za-z]/.test(trimmed)
+      ? trimmed.split(/(\s+)/).filter(Boolean)
+      : Array.from(trimmed);
+  };
+
+  const buildDiffTokens = (source: string, target: string) => {
+    const sourceTokens = tokenizeForDiff(source);
+    const targetTokens = tokenizeForDiff(target);
+    const sourceSet = new Set(sourceTokens.filter((token) => token.trim()));
+    const targetSet = new Set(targetTokens.filter((token) => token.trim()));
+
+    return {
+      source: sourceTokens.map((token) => ({
+        token,
+        changed: token.trim() !== "" && !targetSet.has(token),
+      })),
+      target: targetTokens.map((token) => ({
+        token,
+        changed: token.trim() !== "" && !sourceSet.has(token),
+      })),
+    };
+  };
+
+  const answerDiff =
+    feedback?.correctedVersion && submittedTranslation
+      ? buildDiffTokens(submittedTranslation, feedback.correctedVersion)
+      : null;
 
   const saveStartingPoint = (selected: PlacementResult) => {
     setStartingPoint(selected);
@@ -686,7 +758,7 @@ export default function Home() {
             <div className="mt-2 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
               <span>
                 {translationDirection === "en-to-jp"
-                  ? "Kana and kanji are both okay. Multiple phrasings accepted."
+                  ? "Kana and kanji are both okay. Use your Japanese IME if you have one enabled. Multiple phrasings accepted."
                   : "Multiple phrasings accepted."}
               </span>
               <span>Cmd/Ctrl + Enter to submit</span>
@@ -742,6 +814,32 @@ export default function Home() {
             </div>
 
             <div className="space-y-4">
+              {retryComparison.length > 0 && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 dark:border-emerald-900 dark:bg-emerald-950/20">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium text-emerald-900 dark:text-emerald-100">
+                        Compared with your previous try
+                      </p>
+                      <p className="text-xs text-emerald-800/80 dark:text-emerald-200/80">
+                        {positiveRetryChanges.length > 0
+                          ? `Improved: ${positiveRetryChanges
+                              .map((item) => `${item.label} +${item.delta}`)
+                              .join(", ")}`
+                          : "No improvement yet - keep refining your answer."}
+                      </p>
+                    </div>
+                    {negativeRetryChanges.length > 0 && (
+                      <div className="text-right text-xs text-amber-700 dark:text-amber-300">
+                        {negativeRetryChanges
+                          .map((item) => `${item.label} ${item.delta}`)
+                          .join(", ")}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {scoreBreakdown.length > 0 && (
                 <div className="grid gap-3 sm:grid-cols-3">
                   {scoreBreakdown.map((item) => (
@@ -815,6 +913,46 @@ export default function Home() {
                 )}
               </div>
 
+              {answerDiff && (
+                <div>
+                  <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
+                    What changed
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border border-red-200 bg-red-50/80 p-3 dark:border-red-900 dark:bg-red-950/20">
+                      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-red-700 dark:text-red-300">
+                        Your answer
+                      </p>
+                      <p className="text-sm leading-relaxed text-gray-800 dark:text-gray-200">
+                        {answerDiff.source.map((part, index) => (
+                          <span
+                            key={`${part.token}-${index}`}
+                            className={part.changed ? "rounded bg-red-200/80 px-0.5 dark:bg-red-800/60" : undefined}
+                          >
+                            {part.token}
+                          </span>
+                        ))}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-green-200 bg-green-50/80 p-3 dark:border-green-900 dark:bg-green-950/20">
+                      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-green-700 dark:text-green-300">
+                        Suggested answer
+                      </p>
+                      <p className="text-sm leading-relaxed text-gray-800 dark:text-gray-200">
+                        {answerDiff.target.map((part, index) => (
+                          <span
+                            key={`${part.token}-${index}`}
+                            className={part.changed ? "rounded bg-green-200/80 px-0.5 dark:bg-green-800/60" : undefined}
+                          >
+                            {part.token}
+                          </span>
+                        ))}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {feedback.correctedVersion && (
                 <div>
                   <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-1">
@@ -843,7 +981,7 @@ export default function Home() {
         )}
 
         {/* Next Sentence Button */}
-        <div className="flex justify-center">
+        <div className="flex flex-col items-center gap-2">
           <button
             onClick={generateNewSentence}
             disabled={loading}
@@ -852,9 +990,14 @@ export default function Home() {
             {loading
               ? "Loading..."
               : showFeedback
-                ? "Next Sentence"
+                ? "Keep Going"
                 : "New Sentence"}
           </button>
+          {showFeedback && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Take another rep with a fresh sentence when you are ready.
+            </p>
+          )}
         </div>
 
         <AuthModal

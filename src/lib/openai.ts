@@ -145,6 +145,10 @@ function normalizeJapanese(text: string): string {
   return text.replace(/[\s。、「」！？!?,.]/g, "").trim();
 }
 
+function normalizeJapaneseLoose(text: string): string {
+  return normalizeJapanese(text).replace(/[はがをにでへともからまでの]/g, "");
+}
+
 function tokenizeEnglish(text: string): string[] {
   return normalizeEnglish(text).split(" ").filter(Boolean);
 }
@@ -156,6 +160,10 @@ function bigrams(text: string): Set<string> {
     grams.add(normalized.slice(i, i + 2));
   }
   return grams;
+}
+
+function unigrams(text: string): Set<string> {
+  return new Set(Array.from(text).filter(Boolean));
 }
 
 function overlapRatio(a: Set<string>, b: Set<string>): number {
@@ -174,7 +182,21 @@ function englishSimilarity(a: string, b: string): number {
 }
 
 function japaneseSimilarity(a: string, b: string): number {
-  return overlapRatio(bigrams(a), bigrams(b));
+  const strictA = normalizeJapanese(a);
+  const strictB = normalizeJapanese(b);
+
+  if (strictA === strictB) {
+    return 1;
+  }
+
+  const looseA = normalizeJapaneseLoose(a);
+  const looseB = normalizeJapaneseLoose(b);
+
+  const strictBigram = overlapRatio(bigrams(strictA), bigrams(strictB));
+  const looseBigram = overlapRatio(bigrams(looseA), bigrams(looseB));
+  const looseUnigram = overlapRatio(unigrams(looseA), unigrams(looseB));
+
+  return clamp(strictBigram * 0.45 + looseBigram * 0.35 + looseUnigram * 0.2);
 }
 
 function clamp(value: number, min = 0, max = 1): number {
@@ -231,7 +253,7 @@ function grammarNotes(grammarPointIds: string[], grammarPoints: GrammarPoint[]):
     .map((id) => grammarPoints.find((point) => point.id === id))
     .filter((point): point is GrammarPoint => Boolean(point))
     .slice(0, 3)
-    .map((point) => `${point.name}: ${point.description}`);
+    .map((point) => `Check ${point.name.toLowerCase()}.`);
 }
 
 function localCorrection(
@@ -260,17 +282,17 @@ function localCorrection(
 
   let feedback = "Solid attempt.";
   if (accuracyScore >= 0.9) {
-    feedback = "Excellent translation. You captured the meaning and phrasing very naturally.";
+    feedback = "Strong answer. The meaning is clear and natural.";
     strengths.push("You preserved the core meaning very accurately.");
     strengths.push("Your phrasing sounds natural in the target language.");
   } else if (accuracyScore >= 0.75) {
-    feedback = "Good job. Your translation keeps the main meaning, with only minor phrasing issues.";
+    feedback = "Good answer. The main meaning is there with only small issues.";
     strengths.push("You kept the main message of the sentence.");
   } else if (accuracyScore >= 0.5) {
-    feedback = "You understood part of the sentence, but some key wording or grammar was missed.";
+    feedback = "Partly correct. Some key wording or grammar is still off.";
     strengths.push("You caught part of the sentence structure correctly.");
   } else {
-    feedback = "The core meaning did not fully come through yet. Compare your answer with the suggested version and try again.";
+    feedback = "The main meaning did not come through yet. Compare and try again.";
   }
 
   if (meaningScore >= 0.65) {
@@ -283,15 +305,15 @@ function localCorrection(
 
   const suggestions: string[] = [];
   if (request.targetLanguage === "en") {
-    suggestions.push("Check whether every particle relationship is reflected in the English meaning.");
-    suggestions.push("Make sure tense and time words like yesterday, today, or now are preserved.");
+    suggestions.push("Keep particles visible in the English meaning.");
+    suggestions.push("Keep tense and time words like yesterday or now.");
   } else {
     suggestions.push("Double-check particles like は, が, を, に, and で.");
-    suggestions.push("Make sure the verb ending matches the intended tense and politeness level.");
+    suggestions.push("Match the verb ending to tense and politeness.");
   }
 
   if (notes.length > 0) {
-    suggestions.push(`Review ${notes[0].split(":")[0]} in this sentence.`);
+    suggestions.push(notes[0]);
   }
 
   return {
@@ -438,6 +460,9 @@ Grammar points involved: ${grammarContext}
 
 Score from 0 to 1 for overall accuracy, meaning, grammar, and naturalness.
 Return 1 to 3 strengths describing what the learner got right before focusing on mistakes.
+Keep grammarFeedback and suggestions short, concrete, and actionable.
+For EN->JP, accept valid variation generously: kana-only answers, small word-order differences, and alternate but natural phrasing should not be over-penalized.
+Keep feedback concise: 1 or 2 short sentences max.
 Focus on meaning first, then grammar accuracy and naturalness. Return only schema data.`;
 
   try {
