@@ -1,341 +1,113 @@
-"use client";
+import type { JLPTLevel } from "@/data/grammarPoints";
+import { useState } from "react";
+import { LogOut } from "lucide-react";
+import { Dialog } from "./Dialog";
 
-import { useState, useEffect } from "react";
-import { X, User, TrendingUp, TrendingDown, LogOut, Award } from "lucide-react";
-import { Button } from "@/components/ui/button";
-
-interface UserStats {
-  totalAttempts: number;
-  averageAccuracy: number;
-  strongGrammarPoints: Array<{
-    name: string;
-    accuracy: number;
-    attempts: number;
-  }>;
-  weakGrammarPoints: Array<{
-    name: string;
-    accuracy: number;
-    attempts: number;
-  }>;
-  totalXP: number;
-  level: number;
-  placementLevel?: number;
-  placementLabel?: string;
-  levelInfo?: {
-    level: number;
-    currentLevelXP: number;
-    nextLevelXP: number;
-    progressPercent: number;
-    xpToNextLevel: number;
-  };
+interface Point {
+  id: string;
+  name: string;
+  masteryLevel: number;
+  jlptLevel: string;
 }
 
-interface ProfileModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  isAuthenticated: boolean;
-  onOpenPlacementTest: () => void;
+export interface UserStats {
+  totalAttempts: number;
+  averageAccuracy: number;
+  strongGrammarPoints: Point[];
+  weakGrammarPoints: Point[];
+  draggingGrammarPoints: Point[];
+  nextRankPreviewPoints: Point[];
+  totalXP: number;
+  level: number;
+  rank: JLPTLevel;
+  rankReason: string;
+  rankProgress: {
+    masteredPoints: number;
+    totalPoints: number;
+    progressPercent: number;
+  };
+  placementLevel: number;
+  levelInfo: { progressPercent: number; xpToNextLevel: number };
 }
 
 export function ProfileModal({
-  isOpen,
+  stats,
   onClose,
-  isAuthenticated,
-  onOpenPlacementTest,
-}: ProfileModalProps) {
-  const [userStats, setUserStats] = useState<UserStats | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (isOpen && isAuthenticated) {
-      fetchUserStats();
-    }
-  }, [isOpen, isAuthenticated]);
-
-  const fetchUserStats = async () => {
-    setLoading(true);
+}: {
+  stats: UserStats;
+  onClose: () => void;
+}) {
+  const [error, setError] = useState(false);
+  async function signOut() {
     try {
-      const response = await fetch("/api/user-stats");
-      if (response.ok) {
-        const stats = await response.json();
-        setUserStats(stats);
-      }
-    } catch (error) {
-      console.error("Error fetching user stats:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    try {
-      const response = await fetch("/api/auth/signout", { method: "POST" });
-      if (response.ok) {
-        window.location.reload();
-      }
-    } catch (error) {
-      console.error("Error signing out:", error);
-    }
-  };
-
-  const progressPercent =
-    userStats?.levelInfo?.progressPercent ?? (userStats?.totalXP ?? 0) % 100;
-
-  if (!isOpen) return null;
-
-  if (!isAuthenticated) {
-    return (
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-md">
-          <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200">
-              Profile
-            </h3>
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-            >
-              <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
-            </button>
-          </div>
-          <div className="p-6 text-center">
-            <User className="w-16 h-16 mx-auto text-gray-400 mb-4" />
-            <p className="text-gray-600 dark:text-gray-400 mb-4">
-              Sign in to view your learning progress and statistics.
-            </p>
-            <Button
-              onClick={onClose}
-              className="bg-rose-500 hover:bg-rose-600 text-white"
-            >
-              Sign In to Continue
-            </Button>
-          </div>
-        </div>
-      </div>
-    );
+      if ((await fetch("/api/auth/signout", { method: "POST" })).ok)
+        return window.location.reload();
+    } catch {}
+    setError(true);
   }
-
+  const groups = [
+    {
+      title: "Focus next",
+      points: stats.weakGrammarPoints.length
+        ? stats.weakGrammarPoints
+        : stats.draggingGrammarPoints,
+    },
+    { title: "Strong points", points: stats.strongGrammarPoints },
+    { title: "Next level preview", points: stats.nextRankPreviewPoints },
+  ];
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-rose-100 dark:bg-rose-900/30 rounded-full flex items-center justify-center">
-              <User className="w-5 h-5 text-rose-600 dark:text-rose-300" />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200">
-              Your Profile
-            </h3>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-          >
-            <X className="w-5 h-5 text-gray-500 dark:text-gray-400" />
-          </button>
+    <Dialog title="Your progress" onClose={onClose}>
+      <div className="space-y-5">
+        <div className="row">
+          <strong>
+            Level {stats.level} · {stats.totalXP} XP
+          </strong>
+          <small>{stats.levelInfo.xpToNextLevel} XP to level up</small>
         </div>
-
-        {/* Content */}
-        <div className="p-6 space-y-6 overflow-y-auto max-h-[60vh]">
-          {loading ? (
-            <div className="flex items-center justify-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-500"></div>
-            </div>
-          ) : userStats ? (
-            <>
-              {/* XP and Level */}
-              <div className="bg-gradient-to-r from-rose-50 to-pink-50 dark:from-rose-950/20 dark:to-pink-950/20 rounded-xl p-6 border border-rose-100 dark:border-rose-800">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <Award className="w-5 h-5 text-rose-600 dark:text-rose-300" />
-                    <h4 className="font-semibold text-gray-800 dark:text-gray-200">
-                      Level & Experience
-                    </h4>
-                  </div>
-                  <div className="text-2xl font-bold text-rose-600 dark:text-rose-300">
-                    Level {userStats.level}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600 dark:text-gray-400">
-                      Total XP
-                    </span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {userStats.totalXP}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600 dark:text-gray-400">
-                      XP to next level
-                    </span>
-                    <span className="font-medium text-gray-800 dark:text-gray-200">
-                      {userStats.levelInfo?.xpToNextLevel ?? 0}
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                    <div
-                        className="bg-rose-500 h-2 rounded-full transition-all duration-300"
-                      style={{ width: `${progressPercent}%` }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Statistics Overview */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4">
-                  <div className="text-2xl font-bold text-gray-800 dark:text-gray-200">
-                    {userStats.totalAttempts}
-                  </div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400">
-                    Total Attempts
-                  </div>
-                </div>
-                <div className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4">
-                  <div className="text-2xl font-bold text-gray-800 dark:text-gray-200">
-                    {Math.round(userStats.averageAccuracy * 100)}%
-                  </div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400">
-                    Average Accuracy
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h4 className="font-semibold text-gray-800 dark:text-gray-200">
-                      Starting Point
-                    </h4>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">
-                      Retake the quick placement test if you want the app to recalibrate where your practice starts.
-                    </p>
-                  </div>
-                </div>
-                <div className="grid gap-2">
-                  <div className="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <div className="text-sm text-gray-600 dark:text-gray-400">
-                          Current starting point
-                        </div>
-                        <div className="mt-1 font-medium text-gray-800 dark:text-gray-200">
-                          {userStats.placementLabel ?? "Complete beginner"}
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => {
-                          onClose();
-                          onOpenPlacementTest();
-                        }}
-                        className="rounded-xl bg-rose-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-600"
-                      >
-                        Retake placement test
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Strong Points */}
-              {userStats.strongGrammarPoints.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-green-600 dark:text-green-400" />
-                    <h4 className="font-semibold text-gray-800 dark:text-gray-200">
-                      Strong Points
-                    </h4>
-                  </div>
-                  <div className="space-y-2">
-                    {userStats.strongGrammarPoints
-                      .slice(0, 3)
-                      .map((point, index) => (
-                        <div
-                          key={index}
-                          className="flex items-center justify-between bg-green-50 dark:bg-green-900/20 rounded-lg p-3 border border-green-100 dark:border-green-800"
-                        >
-                          <span className="font-medium text-gray-800 dark:text-gray-200">
-                            {point.name}
-                          </span>
-                          <div className="text-right">
-                            <div className="text-sm font-medium text-green-600 dark:text-green-400">
-                              {Math.round(point.accuracy * 100)}%
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {point.attempts} attempts
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Weak Points */}
-              {userStats.weakGrammarPoints.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <TrendingDown className="w-5 h-5 text-orange-600 dark:text-orange-400" />
-                    <h4 className="font-semibold text-gray-800 dark:text-gray-200">
-                      Areas for Improvement
-                    </h4>
-                  </div>
-                  <div className="space-y-2">
-                    {userStats.weakGrammarPoints
-                      .slice(0, 3)
-                      .map((point, index) => (
-                        <div
-                          key={index}
-                          className="flex items-center justify-between bg-orange-50 dark:bg-orange-900/20 rounded-lg p-3 border border-orange-100 dark:border-orange-800"
-                        >
-                          <span className="font-medium text-gray-800 dark:text-gray-200">
-                            {point.name}
-                          </span>
-                          <div className="text-right">
-                            <div className="text-sm font-medium text-orange-600 dark:text-orange-400">
-                              {Math.round(point.accuracy * 100)}%
-                            </div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400">
-                              {point.attempts} attempts
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="text-center py-8">
-              <p className="text-gray-600 dark:text-gray-400">
-                No practice data available yet. Start practicing to see your
-                progress!
-              </p>
-            </div>
-          )}
+        <progress
+          aria-label="Level progress"
+          value={stats.levelInfo.progressPercent}
+          max={100}
+        />
+        <div className="row">
+          <span>
+            {stats.totalAttempts}{" "}
+            {stats.totalAttempts === 1 ? "attempt" : "attempts"}
+          </span>
+          <span>
+            {Math.round(stats.averageAccuracy * 100)}% accuracy{" "}
+            {stats.totalAttempts > 50 && "(last 50)"}
+          </span>
         </div>
-
-        {/* Footer */}
-        <div className="flex justify-between items-center p-6 border-t border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-700/50">
-          <Button
-            variant="outline"
-            onClick={onClose}
-            className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-200 text-gray-700 dark:text-gray-300"
-          >
-            Close
-          </Button>
-          <Button
-            variant="outline"
-            onClick={handleSignOut}
-            className="bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/30 transition-all duration-200 text-red-700 dark:text-red-300 flex items-center gap-2"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign Out
-          </Button>
+        <div className="note">
+          <strong>
+            {stats.rank} · {stats.rankProgress.masteredPoints} of{" "}
+            {stats.rankProgress.totalPoints} concepts mastered
+          </strong>
+          <p className="mt-1">{stats.rankReason}</p>
         </div>
+        {groups.map(
+          ({ title, points }) =>
+            points.length > 0 && (
+              <section key={title}>
+                <h3>{title}</h3>
+                {points.map((point) => (
+                  <div key={point.id} className="row py-1 text-sm">
+                    <span>
+                      {point.name} · {point.jlptLevel}
+                    </span>
+                    <span>{point.masteryLevel}%</span>
+                  </div>
+                ))}
+              </section>
+            ),
+        )}
+        {error && <p role="alert">Could not sign out. Please try again.</p>}
+        <button onClick={signOut} className="secondary">
+          <LogOut size={16} />
+          Sign out
+        </button>
       </div>
-    </div>
+    </Dialog>
   );
 }

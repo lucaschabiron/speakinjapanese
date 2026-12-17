@@ -1,4 +1,4 @@
-# speakinjapanese.me
+# speakinjapanese.com
 
 A minimalist AI-powered platform for practicing Japanese translation with adaptive learning.
 
@@ -9,16 +9,16 @@ A minimalist AI-powered platform for practicing Japanese translation with adapti
 - Tailwind CSS v4 with shadcn/ui primitives
 - PostgreSQL with Prisma ORM
 - OpenAI Responses API for sentence generation and correction
-- Custom magic-link authentication with Nodemailer
+- Magic-link authentication via Resend HTTPS or SMTP
 
 ## Features
 
 - Japanese to English and English to Japanese translation practice
 - Adaptive grammar selection for signed-in learners
-- Manual grammar point selection by JLPT level
+- Adaptive placement test and JLPT grammar tracking
 - AI feedback with corrections, grammar notes, and suggestions
 - Progress tracking, XP, and profile stats for authenticated users
-- Anonymous and authenticated rate limits
+- Separate generation and feedback quotas, with ungraded practice from a built-in library when AI is unavailable
 
 ## Local Setup
 
@@ -54,6 +54,7 @@ Open `http://localhost:3000`.
 - `npm run dev` - start the local dev server
 - `npm run build` - create a production build
 - `npm run start` - run migrations and start the production server
+- `npm test` - run regression tests
 - `npm run lint` - run ESLint
 - `npm run type-check` - run TypeScript without emitting files
 - `npm run db:generate` - generate the Prisma client
@@ -76,7 +77,7 @@ EMAIL_SERVER_HOST=
 EMAIL_SERVER_PORT=587
 EMAIL_SERVER_USER=
 EMAIL_SERVER_PASSWORD=
-EMAIL_FROM=noreply@speakinjapanese.me
+EMAIL_FROM=noreply@speakinjapanese.com
 ```
 
 `APP_URL` is used to build magic-link URLs. `NEXTAUTH_URL` is still accepted as a fallback for older environments, but new setups should use `APP_URL`.
@@ -85,3 +86,10 @@ Model recommendation:
 
 - `OPENAI_GENERATION_MODEL=gpt-5.4-nano` for low-cost sentence generation
 - `OPENAI_CORRECTION_MODEL=gpt-5.4-mini` for higher-quality feedback
+
+
+## Production
+
+Railway deploys main using railway.json. Before serving traffic it runs committed migrations and checks /api/health. Set APP_URL to https://speakinjapanese.com. When EMAIL_SERVER_HOST is smtp.resend.com, EMAIL_SERVER_PASSWORD is the Resend API key and email delivery uses HTTPS. Other hosts use Nodemailer. Development without an email configuration shows the link locally.
+
+The health endpoint probes PostgreSQL and checks configuration. Verify generation, feedback and login separately. Rate limits are per server process, with five guest or fifty signed-in requests per hour for each AI endpoint.

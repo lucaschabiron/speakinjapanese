@@ -1,111 +1,56 @@
-'use client';
+"use client";
 
-import { useEffect, useState, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import Link from "next/link";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 function VerifyContent() {
-  const [status, setStatus] = useState<'verifying' | 'success' | 'error'>('verifying');
-  const [message, setMessage] = useState('');
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const token = searchParams.get('token');
-
-  useEffect(() => {
-    const verifyToken = async () => {
-      if (!token) {
-        setStatus('error');
-        setMessage('Invalid magic link');
-        return;
-      }
-
-      try {
-        const response = await fetch('/api/auth/verify-magic-link', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ token }),
-        });
-
-        if (response.ok) {
-          await response.json();
-
-          setStatus('success');
-          setMessage('Successfully signed in! Redirecting...');
-          
-          // Redirect to home page after 2 seconds
-          setTimeout(() => {
-            router.push('/');
-          }, 2000);
-        } else {
-          const error = await response.json();
-          setStatus('error');
-          setMessage(error.error || 'Failed to verify magic link');
-        }
-      } catch {
-        setStatus('error');
-        setMessage('An error occurred while verifying the link');
-      }
-    };
-
-    verifyToken();
-  }, [token, router]);
-
+  const legacyToken = useSearchParams().get("token");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function confirm() {
+    const token =
+      new URLSearchParams(location.hash.slice(1)).get("token") || legacyToken;
+    if (!token) return setError("This link is incomplete. Request a new link.");
+    setBusy(true);
+    try {
+      const response = await fetch("/api/auth/verify-magic-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (response.ok) return window.location.replace("/");
+      setError(
+        response.status === 401
+          ? "This link has expired or was already used. Request a new one from the home page."
+          : "Could not verify your link. Please try again.",
+      );
+    } catch {
+      setError("Could not connect. Please try again.");
+    }
+    setBusy(false);
+  }
   return (
-    <div className="min-h-screen bg-gradient-to-br from-rose-50 via-pink-50 to-fuchsia-100 dark:from-gray-900 dark:via-rose-950/30 dark:to-gray-800 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-100 dark:border-gray-700 p-8 text-center">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-medium text-gray-800 dark:text-gray-200 mb-2">
-            {status === 'verifying' && 'Verifying...'}
-            {status === 'success' && 'Welcome!'}
-            {status === 'error' && 'Oops!'}
-          </h1>
-        </div>
-
-        {status === 'verifying' && (
-          <div className="flex justify-center mb-4">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-500"></div>
-          </div>
-        )}
-
-        {status === 'success' && (
-          <div className="text-green-600 dark:text-green-400 mb-4">
-            <svg className="w-16 h-16 mx-auto mb-4" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-            </svg>
-          </div>
-        )}
-
-        {status === 'error' && (
-          <div className="text-red-600 dark:text-red-400 mb-4">
-            <svg className="w-16 h-16 mx-auto mb-4" fill="currentColor" viewBox="0 0 20 20">
-              <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
-            </svg>
-          </div>
-        )}
-
-        <p className="text-gray-600 dark:text-gray-400 mb-6">{message}</p>
-
-        {status === 'error' && (
-          <button
-            onClick={() => router.push('/')}
-            className="px-6 py-2 bg-rose-500 text-white rounded-lg hover:bg-rose-600 transition-colors shadow-md hover:shadow-lg"
-          >
-            Back to Home
-          </button>
-        )}
-      </div>
-    </div>
+    <main className="verify">
+      <h2>Speak in Japanese</h2>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : (
+        <p>Confirm your sign-in on this device to continue practicing.</p>
+      )}
+      <button className="primary" disabled={busy} onClick={confirm}>
+        {busy ? "Signing in…" : "Confirm sign-in"}
+      </button>
+      <Link className="link" href="/">
+        Back to practice
+      </Link>
+    </main>
   );
 }
 
 export default function VerifyMagicLink() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gradient-to-br from-rose-50 via-pink-50 to-fuchsia-100 dark:from-gray-900 dark:via-rose-950/30 dark:to-gray-800 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-rose-500"></div>
-      </div>
-    }>
+    <Suspense fallback={<p>Loading…</p>}>
       <VerifyContent />
     </Suspense>
   );

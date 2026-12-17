@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE_NAME, validateAuthSession } from '@/lib/auth';
 import { getUserLearningProfile, seedUserProgressFromPlacement } from '@/lib/adaptive';
 import { prisma } from '@/lib/prisma';
-import { readPlacementAnswers } from '@/lib/placement';
-import { getPlacementLabel, getPlacementResult } from '@/lib/placement';
+import { placementQuestionBank, readPlacementAnswers, getPlacementResult } from '@/lib/placement';
 
 export async function GET(request: NextRequest) {
   try {
@@ -57,24 +56,22 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const numericPlacementLevel = Number(body.placementLevel);
-    const placement = getPlacementResult(
-      Number.isFinite(numericPlacementLevel) ? numericPlacementLevel : 25
-    );
-    const placementLabel = typeof body.placementLabel === 'string' && body.placementLabel.trim().length > 0
-      ? body.placementLabel.trim()
-      : getPlacementLabel(placement.level);
-    const placementAnswers = Array.isArray(body.placementAnswers)
-      ? readPlacementAnswers(JSON.stringify(body.placementAnswers))
-      : [];
+    const body = await request.json().catch(() => null);
+    if (!Number.isFinite(body?.placementLevel) ||
+        !Array.isArray(body.placementAnswers) ||
+        body.placementAnswers.length > placementQuestionBank.length) {
+      return NextResponse.json({ error: 'Invalid placement' }, { status: 400 });
+    }
+    const placement = getPlacementResult(body.placementLevel);
+    const placementLabel = placement.label;
+    const placementAnswers = readPlacementAnswers(JSON.stringify(body.placementAnswers));
 
     await prisma.user.update({
       where: { id: userId },
       data: {
         placementLevel: placement.level,
         placementLabel,
-      } as never,
+      },
     });
 
     await seedUserProgressFromPlacement(userId, placementAnswers);

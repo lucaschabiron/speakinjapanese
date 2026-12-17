@@ -1,30 +1,14 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import "@fontsource-variable/dm-sans";
+import "@fontsource-variable/fraunces";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
 export const metadata: Metadata = {
-  title: "speakinjapanese.me",
-  description: "Practice Japanese translation with AI",
+  title: "Speak in Japanese · Translation practice",
+  description: "Practice Japanese and English translation with guided hints, instant feedback and exercises matched to your level.",
   manifest: "/manifest.json",
-  icons: {
-    icon: [
-      { url: "/icon0.svg", type: "image/svg+xml", sizes: "any" },
-      { url: "/icon1.png", type: "image/png" },
-    ],
-    shortcut: [{ url: "/favicon.ico" }],
-    apple: [{ url: "/apple-icon.png" }],
-  },
+  referrer: "no-referrer",
 };
 
 export default function RootLayout({
@@ -34,13 +18,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <meta name="apple-mobile-web-app-title" content="SIJ.com" />
-        <link rel="icon" href="/icon0.svg" type="image/svg+xml" sizes="any" />
-      </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
+      <body className="antialiased">
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

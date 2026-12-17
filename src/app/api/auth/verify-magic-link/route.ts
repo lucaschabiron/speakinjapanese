@@ -7,9 +7,9 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
-    const { token } = await request.json();
+    const token = (await request.json().catch(() => null))?.token;
 
-    if (!token) {
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
       return NextResponse.json(
         { error: 'Token is required' },
         { status: 400 }

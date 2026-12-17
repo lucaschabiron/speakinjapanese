@@ -96,7 +96,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q5",
     difficulty: 35,
     grammarFocus: "negative polite form",
-    grammarPointIds: ["negative_form"],
+    grammarPointIds: ["negative_present"],
     prompt: "Which is the most natural translation of `I don't drink coffee in the morning`?",
     choices: [
       { id: "a", text: "朝、コーヒーを飲みません。", isCorrect: true },
@@ -122,7 +122,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     id: "q7",
     difficulty: 45,
     grammarFocus: "te-form sequencing",
-    grammarPointIds: ["te_form", "particle_kara_made"],
+    grammarPointIds: ["te_form"],
     prompt: "What does `ご飯を食べてから、散歩します。` mean?",
     choices: [
       { id: "a", text: "After I eat, I will take a walk.", isCorrect: true },
@@ -241,15 +241,16 @@ function clampLevel(level: number): number {
   return Math.max(10, Math.min(90, Math.round(level)));
 }
 
+export function placementRank(level: number) {
+  if (level >= 85) return "N1";
+  if (level >= 70) return "N2";
+  if (level >= 55) return "N3";
+  if (level >= 40) return "N4";
+  return "N5";
+}
+
 export function getPlacementLabel(level: number): string {
-  if (level < 22) return "Complete beginner";
-  if (level < 32) return "Very early beginner";
-  if (level < 42) return "Basic foundations";
-  if (level < 52) return "Around early N5";
-  if (level < 62) return "Around solid N5";
-  if (level < 72) return "Around N4";
-  if (level < 82) return "Around high N4 / low N3";
-  return "Around N3+";
+  return level <= 25 ? defaultPlacement.label : `JLPT ${placementRank(level)} practice`;
 }
 
 export function getPlacementResult(level: number): PlacementResult {

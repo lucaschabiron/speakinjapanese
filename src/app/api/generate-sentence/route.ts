@@ -13,15 +13,18 @@ import {
 } from "@/lib/rate-limit";
 
 function getDefaultGrammarPointsForLevel(userLevel: number): string[] {
-  if (userLevel >= 70) {
+  if (userLevel >= 85)
+    return ["literary_forms", "advanced_conditionals", "business_keigo"];
+  if (userLevel >= 70) return ["humble_keigo", "tokoro", "wake"];
+  if (userLevel >= 55) {
     return ["passive_form", "noni", "tame_ni"];
   }
 
-  if (userLevel >= 55) {
+  if (userLevel >= 40) {
     return ["te_form", "te_iru", "conditional_tara"];
   }
 
-  if (userLevel >= 40) {
+  if (userLevel >= 30) {
     return ["past_tense", "particle_ni", "i_adjectives"];
   }
 
@@ -30,14 +33,18 @@ function getDefaultGrammarPointsForLevel(userLevel: number): string[] {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = (await request.json().catch(() => null)) ?? {};
     const { translationDirection } = body;
-    let { targetGrammarPoints, userLevel } = body;
+    let { userLevel } = body;
 
-    if (!translationDirection) {
+    if (
+      !["en-to-jp", "jp-to-en"].includes(translationDirection) ||
+      (userLevel !== undefined &&
+        (!Number.isFinite(userLevel) || userLevel < 1 || userLevel > 100))
+    ) {
       return NextResponse.json(
-        { error: "Translation direction is required" },
-        { status: 400 }
+        { error: "Invalid direction or level" },
+        { status: 400 },
       );
     }
 
@@ -51,7 +58,9 @@ export async function POST(request: NextRequest) {
 
     // Check rate limit
     const rateLimitConfig = getRateLimit(userId || undefined);
-    const identifier = getRateLimitIdentifier(request, userId || undefined);
+    const identifier =
+      "generate-sentence:" +
+      getRateLimitIdentifier(request, userId || undefined);
     const rateLimitResult = checkRateLimit(identifier, rateLimitConfig);
 
     if (!rateLimitResult.allowed) {
@@ -75,21 +84,22 @@ export async function POST(request: NextRequest) {
             "X-RateLimit-Remaining": rateLimitResult.remaining.toString(),
             "X-RateLimit-Reset": rateLimitResult.resetTime.toString(),
           },
-        }
+        },
       );
     }
 
+    let targetGrammarPoints: string[];
+
     // Determine grammar points to use
-    if (targetGrammarPoints && targetGrammarPoints.length > 0) {
-      // Use manually selected grammar points
-      userLevel = userLevel || 25;
-    } else if (userId) {
-      // Use adaptive learning if user is authenticated and no manual selection
+    if (userId) {
+      // Use adaptive learning for authenticated users
       try {
         const profile = await getUserLearningProfile(userId);
         targetGrammarPoints = selectAdaptiveGrammarPoints(profile);
         userLevel =
-          profile.totalAttempts > 0 ? Math.max(profile.overallLevel, 25) : profile.placementLevel;
+          profile.totalAttempts > 0
+            ? profile.suggestedDifficulty
+            : profile.placementLevel;
       } catch {
         console.log("Failed to get adaptive grammar points, using defaults");
         // Fall back to defaults if adaptive learning fails
@@ -97,7 +107,7 @@ export async function POST(request: NextRequest) {
         userLevel = userLevel || 25;
       }
     } else {
-      // Use defaults for anonymous users without manual selection
+      // Use defaults for anonymous users
       targetGrammarPoints = getDefaultGrammarPointsForLevel(userLevel || 25);
       userLevel = userLevel || 25;
     }
@@ -108,7 +118,7 @@ export async function POST(request: NextRequest) {
         userLevel,
         translationDirection,
       },
-      grammarPoints
+      grammarPoints,
     );
 
     const response = NextResponse.json(sentence);
@@ -116,31 +126,24 @@ export async function POST(request: NextRequest) {
     // Add rate limit headers to successful responses
     response.headers.set(
       "X-RateLimit-Limit",
-      rateLimitConfig.maxRequests.toString()
+      rateLimitConfig.maxRequests.toString(),
     );
     response.headers.set(
       "X-RateLimit-Remaining",
-      rateLimitResult.remaining.toString()
+      rateLimitResult.remaining.toString(),
     );
     response.headers.set(
       "X-RateLimit-Reset",
-      rateLimitResult.resetTime.toString()
+      rateLimitResult.resetTime.toString(),
     );
 
     return response;
   } catch (error) {
     console.error("Error generating sentence:", error);
 
-    const message =
-      error instanceof Error
-        ? error.message
-        : "Failed to generate sentence";
-
     return NextResponse.json(
-      { error: message },
-      {
-        status: message.includes("AI") ? 503 : 500,
-      }
+      { error: "Practice service temporarily unavailable. Please try again." },
+      { status: 503 },
     );
   }
 }
