@@ -160,6 +160,14 @@ export default function Home() {
   }
 
   function switchDirection() {
+    if (
+      !review &&
+      answer.length > 0 &&
+      !window.confirm("Switch translation direction and discard your current answer?")
+    ) {
+      input.current?.focus({ preventScroll: true });
+      return;
+    }
     const next = writing ? "jp-to-en" : "en-to-jp";
     setDirection(next);
     localStorage.setItem("sj-direction", next);
