@@ -146,14 +146,14 @@ export default function Home() {
     };
   }, []);
 
-  function reset() {
+  function reset(focusAnswer = false) {
     touched.current = true;
     setReview(null);
     setPrevious(undefined);
     setAnswer("");
     setHintCount(0);
     setNotice("");
-    if (window.matchMedia("(pointer:fine)").matches)
+    if (focusAnswer || window.matchMedia("(pointer:fine)").matches)
       requestAnimationFrame(() =>
         input.current?.focus({ preventScroll: true }),
       );
@@ -167,7 +167,7 @@ export default function Home() {
     reset();
   }
 
-  async function nextSentence() {
+  async function nextSentence(focusAnswer = false) {
     if (busy) return;
     touched.current = true;
     setBusy("next");
@@ -184,7 +184,7 @@ export default function Home() {
       });
       const data = response.ok ? await response.json() : null;
       setSentence(data && data.text !== sentence.text ? data : fallback);
-      reset();
+      reset(focusAnswer);
       if (!data)
         setNotice(
           response.status === 429
@@ -193,7 +193,7 @@ export default function Home() {
         );
     } catch {
       setSentence(fallback);
-      reset();
+      reset(focusAnswer);
       setNotice("Using a saved exercise while generation is unavailable.");
     } finally {
       setBusy(null);
@@ -267,7 +267,7 @@ export default function Home() {
         !review
       )
         return;
-      if (e.key.toLowerCase() === "n") void nextSentence();
+      if (e.key.toLowerCase() === "n") void nextSentence(true);
       if (e.key.toLowerCase() === "r" && canRetry) retry();
     }
     window.addEventListener("keydown", shortcut);
@@ -472,7 +472,7 @@ export default function Home() {
                   <button
                     className="primary"
                     disabled={!!busy}
-                    onClick={nextSentence}
+                    onClick={(event) => void nextSentence(event.detail === 0)}
                   >
                     {busy ? (
                       <LoaderCircle className="animate-spin" size={18} />
@@ -486,7 +486,7 @@ export default function Home() {
                   <button
                     className="skip"
                     disabled={!!busy}
-                    onClick={nextSentence}
+                    onClick={(event) => void nextSentence(event.detail === 0)}
                   >
                     {busy === "next" ? (
                       <LoaderCircle className="animate-spin" size={17} />
