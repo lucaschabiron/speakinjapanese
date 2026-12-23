@@ -141,7 +141,7 @@ export function Review({
               <p key={id}>
                 <strong>{point.name}</strong> · {point.description}
                 <br />
-                {point.examples[0]}
+                <span lang="ja">{point.examples[0]}</span>
               </p>
             )
           );
