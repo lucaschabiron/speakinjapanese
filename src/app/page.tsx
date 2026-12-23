@@ -100,7 +100,6 @@ export default function Home() {
     : sentence.grammarPointsUsed
         .map((id) => getGrammarPointById(id)?.description)
         .filter(Boolean);
-  const canRetry = (review?.result?.accuracyScore ?? 0) < 0.95;
 
   useEffect(() => {
     let cancelled = false;
@@ -268,7 +267,7 @@ export default function Home() {
       )
         return;
       if (e.key.toLowerCase() === "n") void nextSentence();
-      if (e.key.toLowerCase() === "r" && canRetry) retry();
+      if (e.key.toLowerCase() === "r") retry();
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -457,18 +456,14 @@ export default function Home() {
             <div className="row actions">
               {review ? (
                 <>
-                  {canRetry ? (
-                    <button
-                      className="secondary"
-                      disabled={!!busy}
-                      onClick={retry}
-                    >
-                      <RotateCcw size={16} />
-                      Try again
-                    </button>
-                  ) : (
-                    <span />
-                  )}
+                  <button
+                    className="secondary"
+                    disabled={!!busy}
+                    onClick={retry}
+                  >
+                    <RotateCcw size={16} />
+                    Try again
+                  </button>
                   <button
                     className="primary"
                     disabled={!!busy}
@@ -531,11 +526,7 @@ export default function Home() {
             {review ? (
               <>
                 <kbd>N</kbd> Next{" "}
-                {canRetry && (
-                  <>
-                    <kbd>R</kbd> Retry
-                  </>
-                )}
+                <kbd>R</kbd> Retry
               </>
             ) : (
               <>
