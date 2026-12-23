@@ -454,6 +454,9 @@ export default function Home() {
             {review && (
               <Review sentence={sentence} {...review} previous={previous} />
             )}
+            <p role="status" className="sr-only">
+              {busy === "checking" ? "Checking your answer…" : ""}
+            </p>
             <div className="row actions">
               {review ? (
                 <>
