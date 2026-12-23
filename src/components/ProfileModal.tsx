@@ -75,7 +75,9 @@ export function ProfileModal({
             {stats.totalAttempts === 1 ? "attempt" : "attempts"}
           </span>
           <span>
-            {Math.round(stats.averageAccuracy * 100)}% accuracy{" "}
+            {stats.totalAttempts === 0
+              ? "No attempts yet"
+              : `${Math.round(stats.averageAccuracy * 100)}% accuracy`}{" "}
             {stats.totalAttempts > 50 && "(last 50)"}
           </span>
         </div>
