@@ -115,6 +115,12 @@ export default function Home() {
         localStorage.getItem("sj-direction") === "jp-to-en"
           ? "jp-to-en"
           : "en-to-jp";
+      // Early interactions must use the saved rank while account data is pending.
+      setPlacement(saved);
+      setDirection(mode);
+      setKana(localStorage.getItem("sj-kana") !== "off");
+      setSentence(practiceSentence(mode, saved.level, 0));
+
       let account = await getStats();
       if (cancelled) return;
       if (
@@ -127,14 +133,9 @@ export default function Home() {
       }
       if (cancelled) return;
       setStats(account);
-      setPlacement(saved);
-      if (!touched.current) {
-        setDirection(mode);
-        setKana(localStorage.getItem("sj-kana") !== "off");
-        const start = account
-          ? getRankDifficultyScore(account.rank)
-          : saved.level;
-        index.current = account?.totalAttempts ?? 0;
+      if (account && !touched.current) {
+        const start = getRankDifficultyScore(account.rank);
+        index.current = account.totalAttempts;
         setSentence(practiceSentence(mode, start, index.current));
       }
     }
