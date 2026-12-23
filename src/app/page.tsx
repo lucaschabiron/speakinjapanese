@@ -202,8 +202,9 @@ export default function Home() {
   }
 
   async function checkAnswer() {
-    if (busy || review || !answer.trim() || composing.current) return;
+    if (busy || review?.result || !answer.trim() || composing.current) return;
     setBusy("checking");
+    setReview(null);
     touched.current = true;
     const translation = writing && kana ? toKana(answer.trim()) : answer.trim();
     setAnswer(translation);
@@ -250,6 +251,11 @@ export default function Home() {
   }
 
   function retry() {
+    if (busy) return;
+    if (review && !review.result) {
+      void checkAnswer();
+      return;
+    }
     setPrevious(review?.result?.accuracyScore);
     setReview(null);
     requestAnimationFrame(() => input.current?.focus());
