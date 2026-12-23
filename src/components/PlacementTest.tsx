@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Dialog } from "./Dialog";
 import {
   defaultPlacement,
@@ -31,6 +31,14 @@ export function PlacementTest({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const result = finalizePlacementResult(answers, estimate);
+  const questionFocus = useRef<HTMLHeadingElement>(null);
+  const resultFocus = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    if (answers.length === 0) return;
+    if (question) questionFocus.current?.focus();
+    else resultFocus.current?.focus();
+  }, [answers.length, question]);
 
   function choose(isCorrect: boolean) {
     if (!question) return;
@@ -77,7 +85,9 @@ export function PlacementTest({
             value={answers.length}
             max={placementQuestionBank.length}
           />
-          <h3 className="my-5">{question.prompt.replaceAll("`", "")}</h3>
+          <h3 ref={questionFocus} tabIndex={-1} className="my-5">
+            {question.prompt.replaceAll("`", "")}
+          </h3>
           <div className="grid gap-2">
             {question.choices.map((choice, i) => (
               <button
@@ -92,7 +102,7 @@ export function PlacementTest({
         </div>
       ) : (
         <div className="space-y-5">
-          <p>
+          <p ref={resultFocus} tabIndex={-1}>
             You answered {answers.filter((a) => a.isCorrect).length} of{" "}
             {answers.length} correctly.
           </p>
