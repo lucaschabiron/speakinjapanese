@@ -408,7 +408,7 @@ export default function Home() {
                 lang={writing ? "ja" : "en"}
                 autoCapitalize="off"
                 autoCorrect="off"
-                spellCheck={false}
+                spellCheck={!writing}
                 onKeyDown={(e) => {
                   if (
                     (e.metaKey || e.ctrlKey) &&
