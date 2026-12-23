@@ -250,7 +250,7 @@ export default function Home() {
   }
 
   function retry() {
-    setPrevious(review?.result?.accuracyScore);
+    if (review?.result) setPrevious(review.result.accuracyScore);
     setReview(null);
     requestAnimationFrame(() => input.current?.focus());
   }
