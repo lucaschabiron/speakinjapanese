@@ -94,7 +94,15 @@ export function ProfileModal({
                 {points.map((point) => (
                   <div key={point.id} className="row py-1 text-sm">
                     <span>
-                      {point.name} · {point.jlptLevel}
+                      {point.name
+                        .split(/([\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+(?:\/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+)*)/u)
+                        .map((segment, index) =>
+                          index % 2 === 1 ? (
+                            <span key={index} lang="ja">{segment}</span>
+                          ) : (
+                            segment
+                          ),
+                        )} · {point.jlptLevel}
                     </span>
                     <span>{point.masteryLevel}%</span>
                   </div>
