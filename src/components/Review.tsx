@@ -116,7 +116,9 @@ export function Review({
         <details>
           <summary>Other translations</summary>
           {references.slice(1).map((text) => (
-            <p key={text}>{text}</p>
+            <p key={text} lang={sentence.language === "ja" ? "en" : "ja"}>
+              {text}
+            </p>
           ))}
         </details>
       )}
