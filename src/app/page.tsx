@@ -477,7 +477,7 @@ export default function Home() {
                     {busy ? (
                       <LoaderCircle className="animate-spin" size={18} />
                     ) : null}
-                    Next sentence
+                    {busy === "next" ? "Loading next sentence…" : "Next sentence"}
                     <ArrowRight size={18} />
                   </button>
                 </>
