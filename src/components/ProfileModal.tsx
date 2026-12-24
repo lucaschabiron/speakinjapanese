@@ -1,4 +1,6 @@
 import type { JLPTLevel } from "@/data/grammarPoints";
+import type { GeneratedSentence } from "@/lib/openai";
+import { focusReview, type FocusReview } from "@/lib/practice";
 import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { Dialog } from "./Dialog";
@@ -33,9 +35,15 @@ export interface UserStats {
 export function ProfileModal({
   stats,
   onClose,
+  focus,
 }: {
   stats: UserStats;
   onClose: () => void;
+  focus?: {
+    current: GeneratedSentence;
+    selected: FocusReview | null;
+    onChange: (choice: FocusReview | null) => void;
+  };
 }) {
   const [error, setError] = useState(false);
   async function signOut() {
@@ -48,6 +56,7 @@ export function ProfileModal({
   const groups = [
     {
       title: "Focus next",
+      focus,
       points: stats.weakGrammarPoints.length
         ? stats.weakGrammarPoints
         : stats.draggingGrammarPoints,
@@ -87,18 +96,48 @@ export function ProfileModal({
           <p className="mt-1">{stats.rankReason}</p>
         </div>
         {groups.map(
-          ({ title, points }) =>
+          ({ title, points, focus }) =>
             points.length > 0 && (
               <section key={title}>
                 <h3>{title}</h3>
-                {points.map((point) => (
-                  <div key={point.id} className="row py-1 text-sm">
-                    <span>
-                      {point.name} · {point.jlptLevel}
+                {points.map((point) => {
+                  const label = (
+                    <span className="row w-full py-1 text-sm">
+                      <span>
+                        {point.name} · {point.jlptLevel}
+                      </span>
+                      <span>{point.masteryLevel}%</span>
                     </span>
-                    <span>{point.masteryLevel}%</span>
-                  </div>
-                ))}
+                  );
+                  if (!focus) return <div key={point.id}>{label}</div>;
+                  const choice = focusReview(
+                    point,
+                    focus.current,
+                    stats.totalAttempts,
+                  );
+                  const selected = focus.selected?.id === point.id;
+                  return choice ? (
+                    <button
+                      key={point.id}
+                      type="button"
+                      className="choice my-1 flex-wrap"
+                      aria-pressed={selected}
+                      onClick={() => focus.onChange(selected ? null : choice)}
+                    >
+                      {label}
+                      <span className="link">
+                        {selected ? "Selected for next sentence" : "Review next"}
+                      </span>
+                    </button>
+                  ) : (
+                    <div key={point.id} className="py-1">
+                      {label}
+                      <small>
+                        No other sentence available in the practice library.
+                      </small>
+                    </div>
+                  );
+                })}
               </section>
             ),
         )}

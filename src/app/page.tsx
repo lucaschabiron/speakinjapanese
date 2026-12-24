@@ -23,7 +23,12 @@ import AuthModal from "@/components/AuthModal";
 import { ProfileModal, type UserStats } from "@/components/ProfileModal";
 import { PlacementTest } from "@/components/PlacementTest";
 import { Review, type Result } from "@/components/Review";
-import { practiceSentence, type Direction } from "@/lib/practice";
+import {
+  formatPracticeSentence,
+  practiceSentence,
+  type Direction,
+  type FocusReview,
+} from "@/lib/practice";
 import {
   PLACEMENT_ANSWERS_STORAGE_KEY,
   PLACEMENT_STORAGE_KEY,
@@ -79,6 +84,7 @@ export default function Home() {
     practiceSentence("en-to-jp", defaultPlacement.level, 0),
   );
   const [answer, setAnswer] = useState("");
+  const [pendingReview, setPendingReview] = useState<FocusReview | null>(null);
   const [kana, setKana] = useState(true);
   const [busy, setBusy] = useState<"next" | "checking" | null>(null);
   const [review, setReview] = useState<{
@@ -146,8 +152,10 @@ export default function Home() {
     };
   }, []);
 
-  function reset() {
+  function startSentence(next: typeof sentence) {
     touched.current = true;
+    setSentence(next);
+    setPendingReview(null);
     setReview(null);
     setPrevious(undefined);
     setAnswer("");
@@ -159,22 +167,36 @@ export default function Home() {
       );
   }
 
+  function startLocalSentence(mode: Direction, difficulty: number) {
+    startSentence(
+      pendingReview
+        ? formatPracticeSentence(pendingReview.exercise, mode)
+        : practiceSentence(mode, difficulty, index.current),
+    );
+  }
+
   function switchDirection() {
     const next = writing ? "jp-to-en" : "en-to-jp";
     setDirection(next);
     localStorage.setItem("sj-direction", next);
-    setSentence(practiceSentence(next, level, ++index.current));
-    reset();
+    index.current++;
+    startLocalSentence(next, level);
   }
 
   async function nextSentence() {
     if (busy) return;
+    index.current++;
+    if (pendingReview) {
+      startLocalSentence(direction, level);
+      window.scrollTo({ top: 0 });
+      return;
+    }
     touched.current = true;
     setBusy("next");
     const fallback = practiceSentence(
       direction,
       level,
-      ++index.current,
+      index.current,
       sentence.text,
     );
     try {
@@ -183,8 +205,7 @@ export default function Home() {
         userLevel: level,
       });
       const data = response.ok ? await response.json() : null;
-      setSentence(data && data.text !== sentence.text ? data : fallback);
-      reset();
+      startSentence(data && data.text !== sentence.text ? data : fallback);
       if (!data)
         setNotice(
           response.status === 429
@@ -192,8 +213,7 @@ export default function Home() {
             : "Using a saved exercise while generation is unavailable.",
         );
     } catch {
-      setSentence(fallback);
-      reset();
+      startSentence(fallback);
       setNotice("Using a saved exercise while generation is unavailable.");
     } finally {
       setBusy(null);
@@ -292,8 +312,7 @@ export default function Home() {
     setPlacement(selected);
     setModal(null);
     index.current = 0;
-    setSentence(practiceSentence(direction, selected.level, 0));
-    reset();
+    startLocalSentence(direction, selected.level);
   }
 
   function changeAnswer(event: React.ChangeEvent<HTMLTextAreaElement>) {
@@ -389,6 +408,11 @@ export default function Home() {
               </div>
             )}
             {notice && <p className="muted text-sm mb-3">{notice}</p>}
+            {pendingReview && (
+              <p className="note mb-3" role="status">
+                Next review · {pendingReview.name}
+              </p>
+            )}
             <div className="answer">
               <textarea
                 ref={input}
@@ -547,7 +571,19 @@ export default function Home() {
       </main>
       {modal === "auth" && <AuthModal onClose={close} />}
       {modal === "profile" && stats && (
-        <ProfileModal stats={stats} onClose={close} />
+        <ProfileModal
+          stats={stats}
+          onClose={close}
+          focus={
+            busy === "next"
+              ? undefined
+              : {
+                  current: sentence,
+                  selected: pendingReview,
+                  onChange: setPendingReview,
+                }
+          }
+        />
       )}
       {modal === "test" && (
         <PlacementTest onClose={close} onSave={savePlacement} />
