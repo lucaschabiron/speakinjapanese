@@ -278,8 +278,12 @@ export default function Home() {
     selected: PlacementResult,
     answers: PlacementAnswerRecord[],
   ) {
-    if (stats) setStats(await saveToAccount(selected, answers));
-    else {
+    let start = selected.level;
+    if (stats) {
+      const account = await saveToAccount(selected, answers);
+      setStats(account);
+      if (account) start = getRankDifficultyScore(account.rank);
+    } else {
       localStorage.setItem(
         PLACEMENT_STORAGE_KEY,
         serializePlacementResult(selected),
@@ -292,7 +296,7 @@ export default function Home() {
     setPlacement(selected);
     setModal(null);
     index.current = 0;
-    setSentence(practiceSentence(direction, selected.level, 0));
+    setSentence(practiceSentence(direction, start, 0));
     reset();
   }
 
