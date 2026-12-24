@@ -164,9 +164,13 @@ export default function Home() {
   function switchDirection() {
     const next = writing ? "jp-to-en" : "en-to-jp";
     setDirection(next);
-    localStorage.setItem("sj-direction", next);
     setSentence(practiceSentence(next, level, ++index.current));
     reset();
+    try {
+      localStorage.setItem("sj-direction", next);
+    } catch {
+      // Keep using the selected direction for this session if storage is unavailable.
+    }
   }
 
   async function nextSentence() {
