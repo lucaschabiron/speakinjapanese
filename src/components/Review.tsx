@@ -83,7 +83,11 @@ export function Review({
             ))}
           </div>
           {result.progressError && (
-            <p role="alert">Your progress could not be saved.</p>
+            <p role="alert">
+              Your correction is available, but your progress could not be saved.
+              XP and grammar mastery from this answer may be missing from your
+              progress. You can continue practicing with Next sentence.
+            </p>
           )}
           {result.progressUpdate && (
             <p className="note">
