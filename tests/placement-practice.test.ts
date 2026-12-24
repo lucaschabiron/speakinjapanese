@@ -181,11 +181,12 @@ for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
     }
     const result = () =>
       render().find((el) => el.type === "strong")?.props.children;
-    assert.equal(result(), "JLPT N5 practice");
+    // q1–q4 earn 90 of 750 difficulty points, placing the learner at level 20.
+    assert.equal(result(), "Complete beginner");
     await click("Start practicing");
     if (scenario === "retry") {
       assert.ok(render().some((el) => el.props.role === "alert"));
-      assert.equal(result(), "JLPT N5 practice");
+      assert.equal(result(), "Complete beginner");
       await click("Start practicing");
     }
     const page = render();
@@ -194,10 +195,12 @@ for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
     if (guest) {
       assert.deepEqual(saves, []);
       const saved = JSON.parse(storage.get(PLACEMENT_STORAGE_KEY)!);
+      assert.equal(saved.level, 20);
       assert.equal(placementRank(saved.level), "N5");
     } else {
       assert.equal(saves.length, scenario === "retry" ? 2 : 1);
       assert.ok(saves.every((level) => level === placementLevel));
+      assert.equal(placementLevel, 20);
       assert.equal(placementRank(placementLevel), "N5");
       const account = page.find((el) => el.props.className === "account");
       assert.match(textContent(account), /N4/);

@@ -253,8 +253,11 @@ export const placementQuestionBank: PlacementQuestion[] = [
   },
 ];
 
+const MIN_LEVEL = 10;
+const MAX_LEVEL = 90;
+
 function clampLevel(level: number): number {
-  return Math.max(10, Math.min(90, Math.round(level)));
+  return Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, Math.round(level)));
 }
 
 export function placementRank(level: number) {
@@ -381,25 +384,21 @@ export function finalizePlacementResult(
     return defaultPlacement;
   }
 
-  const averageCorrectDifficulty =
-    answers.filter((answer) => answer.isCorrect).reduce((sum, answer) => sum + answer.difficulty, 0) /
-    Math.max(1, answers.filter((answer) => answer.isCorrect).length);
-
-  const averageWrongDifficulty =
-    answers.filter((answer) => !answer.isCorrect).reduce((sum, answer) => sum + answer.difficulty, 0) /
-    Math.max(1, answers.filter((answer) => !answer.isCorrect).length);
-
-  let finalEstimate = currentEstimate;
-
-  if (Number.isFinite(averageCorrectDifficulty) && answers.some((answer) => answer.isCorrect)) {
-    finalEstimate = (finalEstimate + averageCorrectDifficulty) / 2;
+  if (answers.length < placementQuestionBank.length) {
+    return getPlacementResult(currentEstimate);
   }
 
-  if (Number.isFinite(averageWrongDifficulty) && answers.some((answer) => !answer.isCorrect)) {
-    finalEstimate = (finalEstimate + (averageWrongDifficulty - 8)) / 2;
+  // Every completed test covers the same questions in a potentially different order.
+  // A fixed weight per question ensures a correction can only add points.
+  let earned = 0;
+  let possible = 0;
+  for (const { difficulty, isCorrect } of answers) {
+    possible += difficulty;
+    if (isCorrect) earned += difficulty;
   }
 
-  return getPlacementResult(finalEstimate);
+  const accuracy = earned / possible;
+  return getPlacementResult(MIN_LEVEL + (MAX_LEVEL - MIN_LEVEL) * accuracy);
 }
 
 export function shufflePlacementQuestion(
