@@ -503,6 +503,7 @@ export default function Home() {
                   <button
                     className="primary"
                     disabled={!!busy || !answer.trim()}
+                    aria-keyshortcuts="Control+Enter Meta+Enter"
                     onClick={checkAnswer}
                   >
                     {busy === "checking" ? (
