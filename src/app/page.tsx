@@ -115,12 +115,13 @@ export default function Home() {
         localStorage.getItem("sj-direction") === "jp-to-en"
           ? "jp-to-en"
           : "en-to-jp";
-      // Early interactions must use the saved rank while account data is pending.
       setPlacement(saved);
-      setDirection(mode);
-      setKana(localStorage.getItem("sj-kana") !== "off");
-      setSentence(practiceSentence(mode, saved.level, 0));
-
+      if (!touched.current) {
+        setDirection(mode);
+        setKana(localStorage.getItem("sj-kana") !== "off");
+        index.current = 0;
+        setSentence(practiceSentence(mode, saved.level, index.current));
+      }
       let account = await getStats();
       if (cancelled) return;
       if (
@@ -163,9 +164,13 @@ export default function Home() {
   function switchDirection() {
     const next = writing ? "jp-to-en" : "en-to-jp";
     setDirection(next);
-    localStorage.setItem("sj-direction", next);
     setSentence(practiceSentence(next, level, ++index.current));
     reset();
+    try {
+      localStorage.setItem("sj-direction", next);
+    } catch {
+      // Keep using the selected direction for this session if storage is unavailable.
+    }
   }
 
   async function nextSentence() {
@@ -251,7 +256,7 @@ export default function Home() {
   }
 
   function retry() {
-    setPrevious(review?.result?.accuracyScore);
+    if (review?.result) setPrevious(review.result.accuracyScore);
     setReview(null);
     requestAnimationFrame(() => input.current?.focus());
   }
@@ -279,8 +284,12 @@ export default function Home() {
     selected: PlacementResult,
     answers: PlacementAnswerRecord[],
   ) {
-    if (stats) setStats(await saveToAccount(selected, answers));
-    else {
+    let start = selected.level;
+    if (stats) {
+      const account = await saveToAccount(selected, answers);
+      setStats(account);
+      if (account) start = getRankDifficultyScore(account.rank);
+    } else {
       localStorage.setItem(
         PLACEMENT_STORAGE_KEY,
         serializePlacementResult(selected),
@@ -293,7 +302,7 @@ export default function Home() {
     setPlacement(selected);
     setModal(null);
     index.current = 0;
-    setSentence(practiceSentence(direction, selected.level, 0));
+    setSentence(practiceSentence(direction, start, 0));
     reset();
   }
 
@@ -409,7 +418,7 @@ export default function Home() {
                 lang={writing ? "ja" : "en"}
                 autoCapitalize="off"
                 autoCorrect="off"
-                spellCheck={false}
+                spellCheck={!writing}
                 onKeyDown={(e) => {
                   if (
                     (e.metaKey || e.ctrlKey) &&
@@ -455,6 +464,9 @@ export default function Home() {
             {review && (
               <Review sentence={sentence} {...review} previous={previous} />
             )}
+            <p role="status" className="sr-only">
+              {busy === "checking" ? "Checking your answer…" : ""}
+            </p>
             <div className="row actions">
               {review ? (
                 <>
@@ -478,7 +490,7 @@ export default function Home() {
                     {busy ? (
                       <LoaderCircle className="animate-spin" size={18} />
                     ) : null}
-                    Next sentence
+                    {busy === "next" ? "Loading next sentence…" : "Next sentence"}
                     <ArrowRight size={18} />
                   </button>
                 </>
@@ -499,6 +511,7 @@ export default function Home() {
                   <button
                     className="primary"
                     disabled={!!busy || !answer.trim()}
+                    aria-keyshortcuts="Control+Enter Meta+Enter"
                     onClick={checkAnswer}
                   >
                     {busy === "checking" ? (

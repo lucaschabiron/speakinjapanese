@@ -173,6 +173,30 @@ export const practiceCorpus: PracticeSentence[] = [
     topic: "food",
   },
   {
+    id: "n3-6",
+    japanese: "放課後、教室を掃除させられました。",
+    english: [
+      "I was made to clean the classroom after school.",
+      "I was forced to clean the classroom after school.",
+    ],
+    grammarPointsUsed: ["causative_passive"],
+    difficulty: 6,
+    topic: "school",
+    hints: ["The speaker had no choice about doing the cleaning."],
+  },
+  {
+    id: "n3-7",
+    japanese: "こちらで少々お待ちください。",
+    english: [
+      "Please wait here for a moment.",
+      "Please wait here a little while.",
+    ],
+    grammarPointsUsed: ["honorific_basic"],
+    difficulty: 5,
+    topic: "customer service",
+    hints: ["For a respectful request, use お + verb stem + ください."],
+  },
+  {
     id: "n2-1",
     japanese: "会議が始まるところですから、携帯電話を切ってください。",
     english: [

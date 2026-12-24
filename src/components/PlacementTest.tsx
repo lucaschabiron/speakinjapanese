@@ -82,6 +82,7 @@ export function PlacementTest({
             {question.choices.map((choice, i) => (
               <button
                 className="choice"
+                lang={question.choiceLanguage}
                 key={i}
                 onClick={() => choose(choice.isCorrect)}
               >

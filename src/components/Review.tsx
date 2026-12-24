@@ -83,7 +83,11 @@ export function Review({
             ))}
           </div>
           {result.progressError && (
-            <p role="alert">Your progress could not be saved.</p>
+            <p role="alert">
+              Your correction is available, but your progress could not be saved.
+              XP and grammar mastery from this answer may be missing from your
+              progress. You can continue practicing with Next sentence.
+            </p>
           )}
           {result.progressUpdate && (
             <p className="note">
@@ -116,7 +120,9 @@ export function Review({
         <details>
           <summary>Other translations</summary>
           {references.slice(1).map((text) => (
-            <p key={text}>{text}</p>
+            <p key={text} lang={sentence.language === "ja" ? "en" : "ja"}>
+              {text}
+            </p>
           ))}
         </details>
       )}
@@ -141,7 +147,7 @@ export function Review({
               <p key={id}>
                 <strong>{point.name}</strong> · {point.description}
                 <br />
-                {point.examples[0]}
+                <span lang="ja">{point.examples[0]}</span>
               </p>
             )
           );

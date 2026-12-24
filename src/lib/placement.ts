@@ -18,6 +18,7 @@ export interface PlacementQuestion {
   grammarFocus: string;
   grammarPointIds: string[];
   prompt: string;
+  choiceLanguage: "en" | "ja";
   choices: PlacementQuestionChoice[];
 }
 
@@ -46,6 +47,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "copula / basic sentence meaning",
     grammarPointIds: ["desu_dearu"],
     prompt: "What does `私は学生です。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "I am a student.", isCorrect: true },
       { id: "b", text: "The student is me.", isCorrect: false },
@@ -59,6 +61,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "particles は / を",
     grammarPointIds: ["particle_wa", "particle_wo"],
     prompt: "Which sentence means `I drink water`?",
+    choiceLanguage: "ja",
     choices: [
       { id: "a", text: "私は水を飲みます。", isCorrect: true },
       { id: "b", text: "私は水が飲みます。", isCorrect: false },
@@ -72,6 +75,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "past tense",
     grammarPointIds: ["past_tense"],
     prompt: "What does `昨日は雨でした。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "It was rainy yesterday.", isCorrect: true },
       { id: "b", text: "It will rain tomorrow.", isCorrect: false },
@@ -85,6 +89,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "time and destination particles",
     grammarPointIds: ["particle_ni"],
     prompt: "Which sentence means `I went to school at eight`?",
+    choiceLanguage: "ja",
     choices: [
       { id: "a", text: "八時に学校へ行きました。", isCorrect: true },
       { id: "b", text: "学校で八時を行きました。", isCorrect: false },
@@ -98,6 +103,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "negative polite form",
     grammarPointIds: ["negative_present"],
     prompt: "Which is the most natural translation of `I don't drink coffee in the morning`?",
+    choiceLanguage: "ja",
     choices: [
       { id: "a", text: "朝、コーヒーを飲みません。", isCorrect: true },
       { id: "b", text: "朝にコーヒーが飲みます。", isCorrect: false },
@@ -111,6 +117,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "adjective conjugation",
     grammarPointIds: ["i_adjectives"],
     prompt: "What does `その映画はあまりおもしろくなかったです。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "That movie was not very interesting.", isCorrect: true },
       { id: "b", text: "That movie is always interesting.", isCorrect: false },
@@ -124,6 +131,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "te-form sequencing",
     grammarPointIds: ["te_form"],
     prompt: "What does `ご飯を食べてから、散歩します。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "After I eat, I will take a walk.", isCorrect: true },
       { id: "b", text: "I eat while walking.", isCorrect: false },
@@ -137,6 +145,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "te-iru ongoing state",
     grammarPointIds: ["te_iru", "particle_de"],
     prompt: "What does `今、友だちを駅で待っています。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "I am waiting for my friend at the station now.", isCorrect: true },
       { id: "b", text: "My friend waited for me at the station.", isCorrect: false },
@@ -150,6 +159,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "tara conditional",
     grammarPointIds: ["conditional_tara"],
     prompt: "What does `時間があったら、その店に行きたいです。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "If I have time, I want to go to that shop.", isCorrect: true },
       { id: "b", text: "When I had time, I worked at that shop.", isCorrect: false },
@@ -163,6 +173,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "potential form",
     grammarPointIds: ["potential_form"],
     prompt: "What does `この漢字が読めますか。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "Can you read this kanji?", isCorrect: true },
       { id: "b", text: "Did you write this kanji?", isCorrect: false },
@@ -176,6 +187,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "passive form",
     grammarPointIds: ["passive_form"],
     prompt: "What does `先生にその質問を聞かれました。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "I was asked that question by the teacher.", isCorrect: true },
       { id: "b", text: "I asked the teacher that question.", isCorrect: false },
@@ -189,6 +201,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "causative form",
     grammarPointIds: ["causative_form"],
     prompt: "What does `母は私に野菜を食べさせようとします。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "My mother tries to make me eat vegetables.", isCorrect: true },
       { id: "b", text: "I try to cook vegetables for my mother.", isCorrect: false },
@@ -202,6 +215,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "noni contrast",
     grammarPointIds: ["noni"],
     prompt: "What does `雨なのに、彼は傘を持たずに出かけた。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "Even though it was raining, he went out without taking an umbrella.", isCorrect: true },
       { id: "b", text: "Because it was raining, he bought an umbrella.", isCorrect: false },
@@ -215,6 +229,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "ために purpose",
     grammarPointIds: ["tame_ni"],
     prompt: "What does `健康のために、毎日三十分歩いています。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "For my health, I walk for thirty minutes every day.", isCorrect: true },
       { id: "b", text: "I became healthy after a thirty-minute walk.", isCorrect: false },
@@ -228,6 +243,7 @@ export const placementQuestionBank: PlacementQuestion[] = [
     grammarFocus: "advanced written expression",
     grammarPointIds: ["literary_forms"],
     prompt: "What does `結果いかんによらず、最後まで責任を持って対応します。` mean?",
+    choiceLanguage: "en",
     choices: [
       { id: "a", text: "Regardless of the outcome, I will handle it responsibly to the end.", isCorrect: true },
       { id: "b", text: "The results were good, so I responded immediately.", isCorrect: false },
