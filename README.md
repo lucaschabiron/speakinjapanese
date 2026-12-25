@@ -8,7 +8,7 @@ A minimalist AI-powered platform for practicing Japanese translation with adapti
 - React 19 and TypeScript
 - Tailwind CSS v4 with shadcn/ui primitives
 - PostgreSQL with Prisma ORM
-- OpenAI Responses API for sentence generation and correction
+- OpenRouter Chat Completions with Mistral 5 Nano and Flash for structured feedback
 - Magic-link authentication via Resend HTTPS or SMTP
 
 ## Features
@@ -24,7 +24,7 @@ A minimalist AI-powered platform for practicing Japanese translation with adapti
 
 Each round has two Japanese reading prompts and two Japanese writing prompts. Start at N5 and pass three out of four to continue. N2 and N1 also require both Japanese answers to pass. Skips count as misses. The first failed round ends the test. The highest cleared round sets the starting difficulty, with N5 foundations as the fallback. These are practice recommendations, not JLPT certifications. Existing practice mastery can still advance a signed-in learner.
 
-The placement route checks reference matches locally and batches other translations through the configured correction model once per round. Both meaning and grammar must pass. If grading is unavailable, the learner can retry without losing the round. The placement quota is separate from practice (20 rounds per hour per IP). No practice XP is awarded. Only question IDs and outcomes are synced from guest storage. Existing learners can retake placement without clearing practice history.
+The placement route checks reference matches locally and batches other translations through the configured correction model once per round. For Japanese reading, only comprehension counts. English phrasing does not affect the score. For Japanese writing, both meaning and grammar must pass. The same distinction applies to practice feedback and XP. If grading is unavailable, the learner can retry without losing the round. The placement quota is separate from practice (20 rounds per hour per IP). No practice XP is awarded. Only question IDs and outcomes are synced from guest storage. Existing learners can retake placement without clearing practice history.
 
 ## Local Setup
 
@@ -74,6 +74,11 @@ Open `http://localhost:3000`.
 ## Environment Variables
 
 ```env
+OPENROUTER_API_KEY=
+OPENROUTER_GENERATION_MODEL=mistralai/mistral-5-nano
+OPENROUTER_CORRECTION_MODEL=mistralai/mistral-5-flash
+
+# Optional direct OpenAI configuration for installations without OpenRouter
 OPENAI_API_KEY=
 OPENAI_GENERATION_MODEL=gpt-5.4-nano
 OPENAI_CORRECTION_MODEL=gpt-5.4-mini
@@ -88,11 +93,17 @@ EMAIL_FROM=noreply@speakinjapanese.com
 
 `APP_URL` is used to build magic-link URLs. `NEXTAUTH_URL` is still accepted as a fallback for older environments, but new setups should use `APP_URL`.
 
-Model recommendation:
+## Model routing
 
-- `OPENAI_GENERATION_MODEL=gpt-5.4-nano` for low-cost sentence generation
-- `OPENAI_CORRECTION_MODEL=gpt-5.4-mini` for higher-quality feedback
+Set `OPENROUTER_API_KEY` on the server to activate OpenRouter. Nano generates exercises. Flash grades practice and placement. Both model IDs are configurable independently. Requests require structured outputs and request ZDR with data collection denied. The output budget includes room for reasoning.
 
+With no OpenRouter key, installations with `OPENAI_API_KEY` keep using the OpenAI Responses API. This lets existing installations roll back by removing the OpenRouter key. A failed OpenRouter request never triggers a retry through OpenAI. Without either key, the health check reports a degraded service.
+
+After deployment, check the provider and model IDs at `/api/health`. This checks configuration and database availability. Run the optional live evaluation below to check model access and grading.
+
+## Live evaluation
+
+Run `node --import tsx scripts/evaluate-placement.ts` with a server-side key in the environment. The script sends synthetic translations through the same grading path as placement and makes billable requests. It does not use learner records or write progress. Run it with each candidate model using `OPENROUTER_CORRECTION_MODEL`. Compare false positives, false negatives and latency before switching models. The offline test suite uses mocked responses.
 
 ## Production
 

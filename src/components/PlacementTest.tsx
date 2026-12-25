@@ -229,7 +229,9 @@ export function PlacementTest({
           />
           <h3 ref={heading} tabIndex={-1} className="mt-5 mb-3 outline-none">
             <span className="muted block text-sm mb-1">
-              Translate into {writing ? "Japanese" : "English"}
+              {writing
+                ? "Translate into Japanese"
+                : "Explain the meaning in English"}
             </span>
             <span
               lang={writing ? "en" : "ja"}
@@ -251,7 +253,9 @@ export function PlacementTest({
               autoCapitalize="off"
               spellCheck={false}
               readOnly={busy}
-              placeholder={writing ? "Write in Japanese…" : "Write in English…"}
+              placeholder={
+                writing ? "Write in Japanese…" : "English grammar isn’t graded."
+              }
               onCompositionStart={() => (composing.current = true)}
               onCompositionEnd={() => (composing.current = false)}
               onKeyDown={(e) => {
