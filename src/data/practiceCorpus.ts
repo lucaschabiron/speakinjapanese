@@ -61,7 +61,7 @@ export const practiceCorpus: PracticeSentence[] = [
       "That movie was not very interesting.",
       "That film was not very interesting.",
     ],
-    grammarPointsUsed: ["particle_wa", "i_adjectives", "past_tense"],
+    grammarPointsUsed: ["particle_wa", "i_adjectives"],
     difficulty: 3,
     topic: "hobbies",
   },
