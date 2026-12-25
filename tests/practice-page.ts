@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import type { Result } from "../src/components/Review";
 import * as grammar from "../src/data/grammarPoints";
 import * as placement from "../src/lib/placement";
 import * as practice from "../src/lib/practice";
@@ -23,8 +24,16 @@ type Props = {
   className?: string;
   role?: string;
   children?: unknown;
+  result?: Result | null;
+  previous?: number;
+  note?: string;
+  disabled?: boolean;
+  readOnly?: boolean;
+  value?: string;
+  ref?: { current: { focus: () => void } | null };
+  onChange?: (event: { target: { value: string; selectionStart: number } }) => void;
   "aria-checked"?: boolean;
-  onClick?: () => void;
+  onClick?: () => void | Promise<void>;
   onSave?: (
     result: placement.PlacementResult,
     answers: placement.PlacementAnswerRecord[],
@@ -33,7 +42,10 @@ type Props = {
 
 // Run Home's own effects and event handlers in isolation. Record the JSX props
 // on each render without mounting child components or requiring a browser.
-export function mountPracticePage(storage: Map<string, string>) {
+export function mountPracticePage(
+  storage: Map<string, string>,
+  request?: (url: string, init: RequestInit) => Promise<Response>,
+) {
   let respond!: (response: Response) => void;
   const pending = new Promise<Response>((resolve) => (respond = resolve));
   const requests: string[] = [];
@@ -41,9 +53,14 @@ export function mountPracticePage(storage: Map<string, string>) {
   let cursor = 0;
   let mounted = false;
   const effects: (() => void)[] = [];
+  let keydown: ((event: { key: string }) => void) | undefined;
   const elements: Props[] = [];
-  function jsx(_type: unknown, props: Props) {
+  const buttons = new Map<string, Props>();
+  function jsx(type: unknown, props: Props) {
     elements.push(props);
+    const text = [props.children].flat().join("").trim();
+    if (type === "button") buttons.set(text, props);
+    return text;
   }
   function stateSlot(initial: unknown) {
     const slot = cursor++;
@@ -61,8 +78,8 @@ export function mountPracticePage(storage: Map<string, string>) {
     react: {
       useState: stateSlot,
       useRef: (current: unknown) => stateSlot({ current })[0],
-      useEffect: (effect: () => void) => {
-        if (!mounted) effects.push(effect);
+      useEffect: (effect: () => void, deps?: unknown[]) => {
+        if (!mounted || !deps) effects.push(effect);
       },
     },
     "react/jsx-runtime": { jsx, jsxs: jsx },
@@ -79,23 +96,59 @@ export function mountPracticePage(storage: Map<string, string>) {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => storage.set(key, value),
     },
-    window: { addEventListener() {}, matchMedia: () => ({ matches: false }) },
+    window: {
+      addEventListener(name: string, handler: typeof keydown) {
+        if (name === "keydown") keydown = handler;
+      },
+      matchMedia: () => ({ matches: false }),
+      scrollTo() {},
+    },
+    requestAnimationFrame: (callback: () => void) => callback(),
     AbortSignal,
-    fetch: (url: string) => {
+    fetch: (url: string, init: RequestInit) => {
       requests.push(url);
-      return pending;
+      return request ? request(url, init) : pending;
     },
   });
   function render() {
     cursor = 0;
     elements.length = 0;
+    buttons.clear();
     page.default();
+    effects.splice(0).forEach((effect) => effect());
   }
   render();
   mounted = true;
-  effects.forEach((effect) => effect());
   assert.deepEqual(requests, ["/api/user-stats"]);
   return {
+    press(key: string) {
+      render();
+      assert.ok(keydown);
+      keydown({ key });
+    },
+    find(predicate: (props: Props) => boolean) {
+      render();
+      return elements.find(predicate);
+    },
+    button(label: string) {
+      render();
+      return buttons.get(label);
+    },
+    async click(label: string) {
+      const button = this.button(label);
+      assert.ok(button?.onClick && !button.disabled, label);
+      await button.onClick();
+    },
+    input() {
+      const field = this.find((props) => !!props.onChange);
+      assert.ok(field);
+      return field;
+    },
+    type(value: string) {
+      const field = this.input();
+      assert.ok(!field.readOnly);
+      field.onChange!({ target: { value, selectionStart: value.length } });
+    },
     element(className: string) {
       render();
       const element = elements.find((props) => props.className === className);
