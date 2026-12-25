@@ -20,6 +20,12 @@ A minimalist AI-powered platform for practicing Japanese translation with adapti
 - Progress tracking, XP, and profile stats for authenticated users
 - Separate generation and feedback quotas, with ungraded practice from a built-in library when AI is unavailable
 
+## Translation placement
+
+Each round has two Japanese reading prompts and two Japanese writing prompts. Start at N5 and pass three out of four to continue. N2 and N1 also require both Japanese answers to pass. Skips count as misses. The first failed round ends the test. The highest cleared round sets the starting difficulty, with N5 foundations as the fallback. These are practice recommendations, not JLPT certifications. Existing practice mastery can still advance a signed-in learner.
+
+The placement route checks reference matches locally and batches other translations through the configured correction model once per round. Both meaning and grammar must pass. If grading is unavailable, the learner can retry without losing the round. The placement quota is separate from practice (20 rounds per hour per IP). No practice XP is awarded. Only question IDs and outcomes are synced from guest storage. Existing learners can retake placement without clearing practice history.
+
 ## Local Setup
 
 1. Install dependencies:

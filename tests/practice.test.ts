@@ -8,14 +8,14 @@ import { getGrammarPointById } from "../src/data/grammarPoints";
 import { practiceCorpus } from "../src/data/practiceCorpus";
 import { getAppUrl, sendMagicLink } from "../src/lib/email";
 import {
-  defaultPlacement,
   finalizePlacementResult,
-  getNextPlacementQuestion,
+  passedStage,
+  stageSize,
+  stages,
   placementQuestionBank,
   placementRank,
   readPlacementResult,
   serializePlacementResult,
-  updatePlacementEstimate,
   type PlacementAnswerRecord,
 } from "../src/lib/placement";
 import { practiceSentence } from "../src/lib/practice";
@@ -62,7 +62,7 @@ test("the configured bare Railway domain produces an absolute sign-in link", asy
 
 test("placement and practice use known grammar IDs at every rank", () => {
   for (const q of placementQuestionBank)
-    assert.ok(q.grammarPointIds.every(getGrammarPointById));
+    assert.ok(getGrammarPointById(q.grammarPointId));
   for (const level of [25, 40, 55, 70, 85]) {
     assert.equal(
       evaluateRankProgress([], placementRank(level)).rank,
@@ -86,65 +86,50 @@ test("placement and practice use known grammar IDs at every rank", () => {
 
 function replayPlacement(missedIds: string[]) {
   const answers: PlacementAnswerRecord[] = [];
-  const order: string[] = [];
-  let estimate = defaultPlacement.level;
-  let question = getNextPlacementQuestion(estimate, order);
-  while (question) {
-    const { id, difficulty } = question;
-    const isCorrect = !missedIds.includes(id);
-    answers.push({ questionId: id, difficulty, isCorrect });
-    order.push(id);
-    estimate = updatePlacementEstimate(estimate, difficulty, isCorrect);
-    question = getNextPlacementQuestion(estimate, order, isCorrect, id);
+  for (const q of placementQuestionBank) {
+    answers.push({
+      questionId: q.id,
+      isCorrect: !missedIds.includes(q.id),
+      skipped: false,
+    });
+    if (
+      answers.length % stageSize === 0 &&
+      !passedStage(answers.length / stageSize - 1, answers.slice(-stageSize))
+    )
+      break;
   }
-  assert.equal(answers.length, placementQuestionBank.length);
-  return { order, answers, result: finalizePlacementResult(answers, estimate) };
+  return { answers, result: finalizePlacementResult(answers) };
 }
 
-test("correcting q15 with q1 still wrong preserves or improves placement", () => {
-  const before = replayPlacement(["q1", "q15"]);
-  const after = replayPlacement(["q1"]);
-  assert.deepEqual(after.order, before.order);
-  assert.ok(after.result.level >= before.result.level);
-  assert.ok(
-    JLPT_RANK_ORDER.indexOf(placementRank(after.result.level)) >=
-      JLPT_RANK_ORDER.indexOf(placementRank(before.result.level)),
-  );
-});
-
-test("no single correction lowers placement and a perfect test scores highest", () => {
-  // Bits identify missed questions in the bank, independent of presentation order.
-  const ids = placementQuestionBank.map((question) => question.id);
-  const levels = Array.from({ length: 2 ** ids.length }, (_, mask) => {
-    const missed = ids.filter((_, i) => mask & (1 << i));
-    return replayPlacement(missed).result.level;
-  });
-  let comparisons = 0;
-  let levelDrops = 0;
-  let rankDrops = 0;
-  const ranks = levels.map((level) =>
-    JLPT_RANK_ORDER.indexOf(placementRank(level)),
-  );
-  for (let mask = 1; mask < levels.length; mask++) {
-    for (let i = 0; i < ids.length; i++) {
-      if (!(mask & (1 << i))) continue;
-      const corrected = mask & ~(1 << i);
-      if (levels[corrected] < levels[mask]) levelDrops++;
-      if (ranks[corrected] < ranks[mask]) rankDrops++;
-      comparisons++;
+test("correcting an answer can never lower the placement, even at the last round", () => {
+  // Exhaust every pattern within each round after passing the earlier rounds.
+  for (const [index, stage] of stages.entries()) {
+    const ids = placementQuestionBank
+      .slice(index * stageSize, (index + 1) * stageSize)
+      .map((q) => q.id);
+    for (let mask = 0; mask < 2 ** stageSize; mask++) {
+      const misses = ids.filter((_, i) => mask & (1 << i));
+      const before = replayPlacement(misses).result;
+      for (const id of misses) {
+        const after = replayPlacement(
+          misses.filter((other) => other !== id),
+        ).result;
+        assert.ok(after.level >= before.level, stage.rank);
+      }
     }
   }
-  assert.equal(comparisons, 245_760);
-  assert.deepEqual({ levelDrops, rankDrops }, { levelDrops: 0, rankDrops: 0 });
-  assert.equal(levels[0], Math.max(...levels));
-  assert.ok(levels[0] > levels[levels.length - 1]);
+  assert.equal(placementRank(replayPlacement([]).result.level), "N1");
+  assert.deepEqual(
+    stages.map((s) => s.rank),
+    JLPT_RANK_ORDER,
+  );
 });
 
 test("guest practice keeps the suggested rank in both directions on reload", () => {
   const ids = placementQuestionBank.map((question) => question.id);
   const cases = [
-    ["q1", "q15"],
-    ["q1"],
+    ["n5-a", "n1-c"],
+    ["n5-a"],
     ids.slice(7),
     ids.slice(9),
     ids.slice(11),
@@ -161,7 +146,10 @@ test("guest practice keeps the suggested rank in both directions on reload", () 
     const restored = readPlacementResult(serializePlacementResult(result));
     assert.deepEqual(restored, result);
     for (const { level } of [result, restored]) {
-      assert.equal(practiceSentence("en-to-jp", level, 0).text, first.english[0]);
+      assert.equal(
+        practiceSentence("en-to-jp", level, 0).text,
+        first.english[0],
+      );
       assert.equal(practiceSentence("jp-to-en", level, 0).text, first.japanese);
     }
   }
@@ -169,7 +157,7 @@ test("guest practice keeps the suggested rank in both directions on reload", () 
 
 for (const direction of ["en-to-jp", "jp-to-en"] as const) {
   test(`guest placement survives interaction before stats load (${direction})`, async () => {
-    const { result, answers } = replayPlacement(["q1"]);
+    const { result, answers } = replayPlacement(["n5-a"]);
     const rank = placementRank(result.level);
     const pool = practiceCorpus.filter((item) =>
       item.id.startsWith(`${rank.toLowerCase()}-`),
