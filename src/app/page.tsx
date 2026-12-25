@@ -611,7 +611,7 @@ export default function Home() {
         <ProfileModal stats={stats} onClose={close} />
       )}
       {modal === "test" && (
-        <PlacementTest onClose={close} onSave={savePlacement} />
+        <PlacementTest autoKana={kana} onClose={close} onSave={savePlacement} />
       )}
     </>
   );

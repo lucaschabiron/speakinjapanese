@@ -8,6 +8,7 @@ import {
   PLACEMENT_STORAGE_KEY,
   placementQuestionBank,
   placementRank,
+  stageSize,
 } from "../src/lib/placement";
 import {
   evaluateRankProgress,
@@ -53,8 +54,10 @@ async function mount(t: TestContext, storage: Map<string, string>) {
       slots.push(typeof initial === "function" ? initial() : initial);
     return [slots[i], (value: unknown) => (slots[i] = value)];
   });
-  t.mock.method(React, "useRef", (current: unknown) =>
-    (slots[cursor++] ??= { current }),
+  t.mock.method(
+    React,
+    "useRef",
+    (current: unknown) => (slots[cursor++] ??= { current }),
   );
   t.mock.method(React, "useEffect", (effect: () => void) => {
     if (!mounted) effects.push(effect);
@@ -78,7 +81,9 @@ async function mount(t: TestContext, storage: Map<string, string>) {
     cursor = 0;
     const tree = elements(Home());
     const dialog = tree.find((el) => el.type === PlacementTest);
-    if (React.isValidElement<React.ComponentProps<typeof PlacementTest>>(dialog))
+    if (
+      React.isValidElement<React.ComponentProps<typeof PlacementTest>>(dialog)
+    )
       tree.push(...elements(PlacementTest(dialog.props)));
     slots.length = cursor;
     mounted = true;
@@ -100,8 +105,10 @@ async function mount(t: TestContext, storage: Map<string, string>) {
 }
 
 test("closing placement without saving keeps the current exercise", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async () =>
-    new Response(null, { status: 401 }),
+  const fetch = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 401 }),
   );
   const storage = new Map([[PLACEMENT_STORAGE_KEY, '{"level":55}']]);
   const { render, click } = await mount(t, storage);
@@ -120,16 +127,18 @@ test("closing placement without saving keeps the current exercise", async (t) =>
   assert.equal(fetch.mock.callCount(), 1);
 });
 
-const mastered = getGrammarPointsForRank("N5").slice(0, 10).map((point) => ({
-  grammarPointId: point.id,
-  name: point.name,
-  jlptLevel: point.jlptLevel,
-  masteryLevel: 80,
-  accuracy: 1,
-  attempts: 10,
-  lastPracticed: new Date(0),
-  band: "mastered" as const,
-}));
+const mastered = getGrammarPointsForRank("N5")
+  .slice(0, 10)
+  .map((point) => ({
+    grammarPointId: point.id,
+    name: point.name,
+    jlptLevel: point.jlptLevel,
+    masteryLevel: 80,
+    accuracy: 1,
+    attempts: 10,
+    lastPracticed: new Date(0),
+    band: "mastered" as const,
+  }));
 
 for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
   test(`Start practicing uses the saved rank immediately (${scenario})`, async (t) => {
@@ -141,52 +150,75 @@ for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
     const saves: number[] = [];
     const corrections: unknown[] = [];
     const requests: string[] = [];
-    t.mock.method(globalThis, "fetch", async (path: string, init: RequestInit) => {
-      requests.push(path);
-      if (path === "/api/user-stats") {
-        if (guest) return new Response(null, { status: 401 });
-        const { rank } = evaluateRankProgress(
-          mastered,
-          placementRank(placementLevel),
-        );
-        return Response.json({
-          rank, placementLevel, totalAttempts: 10, totalXP: 100,
-        });
-      }
-      const body = JSON.parse(String(init.body));
-      if (path === "/api/user/profile" && init.method === "PATCH") {
-        saves.push(body.placementLevel);
-        if (scenario === "retry" && saves.length === 1)
-          return new Response(null, { status: 503 });
-        placementLevel = body.placementLevel;
-        return new Response(null, { status: 204 });
-      }
-      if (path === "/api/correct-translation")
-        corrections.push(body.grammarPointsUsed);
-      return new Response(null, { status: 503 });
-    });
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (path: string, init: RequestInit) => {
+        requests.push(path);
+        if (path === "/api/user-stats") {
+          if (guest) return new Response(null, { status: 401 });
+          const { rank } = evaluateRankProgress(
+            mastered,
+            placementRank(placementLevel),
+          );
+          return Response.json({
+            rank,
+            placementLevel,
+            totalAttempts: 10,
+            totalXP: 100,
+          });
+        }
+        const body = JSON.parse(String(init.body));
+        if (path === "/api/placement") {
+          assert.deepEqual(body, {
+            stage: 0,
+            answers: ["I stayed home.", null, null, null],
+          });
+          return Response.json(
+            placementQuestionBank.slice(0, stageSize).map((q, i) => ({
+              questionId: q.id,
+              isCorrect: false,
+              skipped: i > 0,
+              example: "Example answer",
+            })),
+          );
+        }
+        if (path === "/api/user/profile" && init.method === "PATCH") {
+          saves.push(body.placementLevel);
+          if (scenario === "retry" && saves.length === 1)
+            return new Response(null, { status: 503 });
+          placementLevel = body.placementLevel;
+          return new Response(null, { status: 204 });
+        }
+        if (path === "/api/correct-translation")
+          corrections.push(body.grammarPointsUsed);
+        return new Response(null, { status: 503 });
+      },
+    );
     const { render, click } = await mount(t, storage);
     if (reading) await click("Switch translation direction");
     await click("Placement test");
-    for (let i = 0; i < placementQuestionBank.length; i++) {
-      const prompt = render().find((el) => el.type === "h3")?.props.children;
-      const q = placementQuestionBank.find(
-        (q) => q.prompt.replaceAll("`", "") === prompt,
-      );
-      assert.ok(q);
-      const correct = ["q1", "q2", "q3", "q4"].includes(q.id);
-      const choice = q.choices.find((c) => c.isCorrect === correct);
-      assert.ok(choice);
-      await click(choice.text);
-    }
-    const result = () =>
-      render().find((el) => el.type === "strong")?.props.children;
-    // q1–q4 earn 90 of 750 difficulty points, placing the learner at level 20.
-    assert.equal(result(), "Complete beginner");
+    const input = render().find(
+      (el) => el.props["aria-label"] === "Your placement translation",
+    );
+    assert.ok(input?.props.onChange);
+    input.props.onChange({
+      target: { value: "I stayed home.", selectionStart: 14 },
+    });
+    await click("Next");
+    for (let i = 1; i < stageSize; i++) await click("I don’t know");
+    assert.equal(
+      requests.filter((path) => path === "/api/placement").length,
+      1,
+    );
+    assert.deepEqual(corrections, []);
     await click("Start practicing");
     if (scenario === "retry") {
       assert.ok(render().some((el) => el.props.role === "alert"));
-      assert.equal(result(), "Complete beginner");
+      assert.equal(
+        requests.filter((path) => path === "/api/placement").length,
+        1,
+      );
       await click("Start practicing");
     }
     const page = render();

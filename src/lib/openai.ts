@@ -174,7 +174,7 @@ function hasNonEnglishLearnerFeedback(payload: CorrectionPayload): boolean {
   );
 }
 
-async function createStructuredResponse<T>(params: {
+export async function createStructuredResponse<T>(params: {
   task: "generation" | "correction";
   instructions: string;
   input: string;
