@@ -150,3 +150,46 @@ test("only bounded, complete rounds reach placement grading", async () => {
     (await response.json()).every((g: { skipped: boolean }) => g.skipped),
   );
 });
+
+test("fronted time expressions pass without a model verdict", async () => {
+  for (const answer of [
+    "yesterday i didn't go to school",
+    "Yesterday, I didn’t go to school.",
+    "Yesterday I did not go to school",
+  ]) {
+    const [first] = await gradePlacementStage(
+      0,
+      [answer, null, null, null],
+      async () => assert.fail(),
+    );
+    assert.equal(first.isCorrect, true);
+  }
+});
+
+test("only Japanese production is gated by grammar, but both directions require meaning", async () => {
+  const grades = await gradePlacementStage(
+    0,
+    [
+      "i didnt go school yesterday",
+      "まいにちはとしょかんでほんをよみます",
+      "The bag was cheap",
+      "昨日りんごが二つ買いました",
+    ],
+    async () => [
+      { id: "n5-a", meaning: true, grammar: false },
+      { id: "n5-b", meaning: false, grammar: true },
+      { id: "n5-c", meaning: false, grammar: true },
+      { id: "n5-d", meaning: true, grammar: false },
+    ],
+  );
+  assert.deepEqual(
+    grades.map((item) => item.isCorrect),
+    [true, false, false, false],
+  );
+  const [reversed] = await gradePlacementStage(
+    0,
+    ["Yesterday I went to school.", null, null, null],
+    async () => [{ id: "n5-a", meaning: false, grammar: true }],
+  );
+  assert.equal(reversed.isCorrect, false);
+});

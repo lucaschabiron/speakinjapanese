@@ -66,22 +66,28 @@ export function Review({
             )}
           </div>
           <p>{result.feedback}</p>
-          <div className="scores">
-            {[
-              ["Meaning", result.meaningScore],
-              ["Grammar", result.grammarScore],
-              ["Naturalness", result.naturalnessScore],
-            ].map(([label, score]) => (
-              <div key={label}>
-                {label} <strong>{Math.round(Number(score) * 100)}%</strong>
-                <progress
-                  aria-label={String(label)}
-                  value={Number(score)}
-                  max="1"
-                />
-              </div>
-            ))}
-          </div>
+          {sentence.language === "ja" ? (
+            <p className="muted text-sm">
+              This score reflects your understanding of the Japanese sentence.
+            </p>
+          ) : (
+            <div className="scores">
+              {[
+                ["Meaning", result.meaningScore],
+                ["Grammar", result.grammarScore],
+                ["Naturalness", result.naturalnessScore],
+              ].map(([label, score]) => (
+                <div key={label}>
+                  {label} <strong>{Math.round(Number(score) * 100)}%</strong>
+                  <progress
+                    aria-label={String(label)}
+                    value={Number(score)}
+                    max="1"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
           {result.progressError && (
             <p role="alert">
               Your correction is available, but your progress could not be saved.
