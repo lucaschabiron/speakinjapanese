@@ -37,6 +37,18 @@ import {
 } from "@/lib/placement";
 import { getRankDifficultyScore } from "@/lib/progression";
 
+type Correction = {
+  translation: string;
+  result: Result;
+  note: string;
+  previous?: number;
+};
+
+type Feedback =
+  | { view: "editing"; last: Correction | null }
+  | { view: "review" | "replay"; last: Correction }
+  | { view: "error"; last: Correction | null; note: string };
+
 async function post(path: string, data: object, method = "POST") {
   return fetch("/api/" + path, {
     method,
@@ -81,11 +93,10 @@ export default function Home() {
   const [answer, setAnswer] = useState("");
   const [kana, setKana] = useState(true);
   const [busy, setBusy] = useState<"next" | "checking" | null>(null);
-  const [review, setReview] = useState<{
-    result: Result | null;
-    note: string;
-  } | null>(null);
-  const [previous, setPrevious] = useState<number>();
+  const [feedback, setFeedback] = useState<Feedback>({
+    view: "editing",
+    last: null,
+  });
   const [hintCount, setHintCount] = useState(0);
   const [notice, setNotice] = useState("");
   const [accountError, setAccountError] = useState(false);
@@ -100,7 +111,12 @@ export default function Home() {
     : sentence.grammarPointsUsed
         .map((id) => getGrammarPointById(id)?.description)
         .filter(Boolean);
-  const canRetry = (review?.result?.accuracyScore ?? 0) < 0.95;
+  const { view, last } = feedback;
+  const editing = view === "editing";
+  const review = view === "review" || view === "replay" ? last : null;
+  const displayedAnswer = review?.translation ?? answer;
+  const canRetry = (review?.result.accuracyScore ?? 0) < 0.95;
+  const note = view === "error" ? feedback.note : review?.note ?? "";
 
   useEffect(() => {
     let cancelled = false;
@@ -150,8 +166,7 @@ export default function Home() {
 
   function reset() {
     touched.current = true;
-    setReview(null);
-    setPrevious(undefined);
+    setFeedback({ view: "editing", last: null });
     setAnswer("");
     setHintCount(0);
     setNotice("");
@@ -207,11 +222,16 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   }
 
+  function showLastCorrection() {
+    if (last) setFeedback({ view: "replay", last });
+  }
+
   async function checkAnswer() {
-    if (busy || review || !answer.trim() || composing.current) return;
+    if (busy || !editing || !answer.trim() || composing.current) return;
+    const translation = writing && kana ? toKana(answer.trim()) : answer.trim();
+    if (translation === last?.translation) return showLastCorrection();
     setBusy("checking");
     touched.current = true;
-    const translation = writing && kana ? toKana(answer.trim()) : answer.trim();
     setAnswer(translation);
     try {
       const response = await post("correct-translation", {
@@ -223,8 +243,9 @@ export default function Home() {
         expectedTranslations: sentence.expectedTranslations,
       });
       if (!response.ok) {
-        setReview({
-          result: null,
+        setFeedback({
+          view: "error",
+          last,
           note:
             response.status === 429
               ? "Hourly feedback limit reached. Compare your answer below or keep practicing with examples."
@@ -233,12 +254,17 @@ export default function Home() {
         return;
       }
       const result = await response.json();
-      setReview({
-        result,
-        note:
-          stats && !result.progressUpdate && !result.progressError
-            ? "Your session expired. Sign in to save future answers."
-            : "",
+      setFeedback({
+        view: "review",
+        last: {
+          translation,
+          result,
+          previous: last?.result.accuracyScore,
+          note:
+            stats && !result.progressUpdate && !result.progressError
+              ? "Your session expired. Sign in to save future answers."
+              : "",
+        },
       });
       if (stats || result.progressUpdate) {
         getStats()
@@ -246,8 +272,9 @@ export default function Home() {
           .catch(() => setAccountError(true));
       }
     } catch {
-      setReview({
-        result: null,
+      setFeedback({
+        view: "error",
+        last,
         note: "Could not connect. Compare with the example or try again.",
       });
     } finally {
@@ -256,8 +283,7 @@ export default function Home() {
   }
 
   function retry() {
-    if (review?.result) setPrevious(review.result.accuracyScore);
-    setReview(null);
+    setFeedback({ view: "editing", last });
     requestAnimationFrame(() => input.current?.focus());
   }
 
@@ -270,7 +296,7 @@ export default function Home() {
         e.altKey ||
         e.ctrlKey ||
         e.metaKey ||
-        !review
+        editing
       )
         return;
       if (e.key.toLowerCase() === "n") void nextSentence();
@@ -404,8 +430,8 @@ export default function Home() {
                 ref={input}
                 rows={3}
                 maxLength={1000}
-                value={answer}
-                readOnly={!!busy || !!review}
+                value={displayedAnswer}
+                readOnly={!!busy || !editing}
                 onCompositionStart={() => (composing.current = true)}
                 onCompositionEnd={() => (composing.current = false)}
                 onChange={changeAnswer}
@@ -431,7 +457,7 @@ export default function Home() {
                 }}
               />
               <div className="row toolbar">
-                {writing && !review ? (
+                {writing && editing ? (
                   <button
                     className="kana"
                     role="switch"
@@ -450,10 +476,10 @@ export default function Home() {
                 ) : (
                   <span />
                 )}
-                <small>{answer.length} / 1000</small>
+                <small>{displayedAnswer.length} / 1000</small>
               </div>
             </div>
-            {writing && !review && (
+            {writing && editing && (
               <p className="typing-tip">
                 <Keyboard size={16} />
                 {kana
@@ -461,14 +487,35 @@ export default function Home() {
                   : "Use your Japanese keyboard or turn on auto kana."}
               </p>
             )}
-            {review && (
-              <Review sentence={sentence} {...review} previous={previous} />
+            {editing && last && (
+              <div>
+                <button
+                  className="link mt-1"
+                  disabled={!!busy}
+                  onClick={showLastCorrection}
+                >
+                  <BookOpen size={16} />
+                  View last correction
+                </button>
+              </div>
+            )}
+            {!editing && (
+              <Review
+                sentence={sentence}
+                result={review?.result ?? null}
+                note={
+                  view === "replay"
+                    ? `Last correction. No new attempt recorded. ${note}`.trim()
+                    : note
+                }
+                previous={review?.previous}
+              />
             )}
             <p role="status" className="sr-only">
               {busy === "checking" ? "Checking your answer…" : ""}
             </p>
             <div className="row actions">
-              {review ? (
+              {!editing ? (
                 <>
                   {canRetry ? (
                     <button
@@ -477,7 +524,7 @@ export default function Home() {
                       onClick={retry}
                     >
                       <RotateCcw size={16} />
-                      Try again
+                      {view === "replay" ? "Back to editing" : "Try again"}
                     </button>
                   ) : (
                     <span />
@@ -542,7 +589,7 @@ export default function Home() {
             <ChevronRight size={14} />
           </button>
           <span className="shortcut">
-            {review ? (
+            {!editing ? (
               <>
                 <kbd>N</kbd> Next{" "}
                 {canRetry && (
