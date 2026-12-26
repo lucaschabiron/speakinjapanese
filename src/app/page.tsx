@@ -87,6 +87,7 @@ export default function Home() {
   const [placement, setPlacement] = useState(defaultPlacement);
   const [modal, setModal] = useState<"auth" | "profile" | "test" | null>(null);
   const [direction, setDirection] = useState<Direction>("en-to-jp");
+  const [queuedDirection, setQueuedDirection] = useState<Direction | null>(null);
   const [sentence, setSentence] = useState(() =>
     practiceSentence("en-to-jp", defaultPlacement.level, 0),
   );
@@ -100,6 +101,7 @@ export default function Home() {
   const [hintCount, setHintCount] = useState(0);
   const [notice, setNotice] = useState("");
   const [accountError, setAccountError] = useState(false);
+  const statsRequest = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const index = useRef(0);
   const touched = useRef(false);
@@ -119,7 +121,7 @@ export default function Home() {
   const note = view === "error" ? feedback.note : review?.note ?? "";
 
   useEffect(() => {
-    let cancelled = false;
+    const request = ++statsRequest.current;
     async function initialize() {
       const saved = readPlacementResult(
         localStorage.getItem(PLACEMENT_STORAGE_KEY),
@@ -139,7 +141,7 @@ export default function Home() {
         setSentence(practiceSentence(mode, saved.level, index.current));
       }
       let account = await getStats();
-      if (cancelled) return;
+      if (request !== statsRequest.current) return;
       if (
         account &&
         !account.totalAttempts &&
@@ -147,8 +149,8 @@ export default function Home() {
         answers.length
       ) {
         account = await saveToAccount(saved, answers);
+        if (request !== statsRequest.current) return;
       }
-      if (cancelled) return;
       setStats(account);
       if (account && !touched.current) {
         const start = getRankDifficultyScore(account.rank);
@@ -157,15 +159,25 @@ export default function Home() {
       }
     }
     initialize().catch(() => {
-      if (!cancelled) setAccountError(true);
+      if (request === statsRequest.current) setAccountError(true);
     });
     return () => {
-      cancelled = true;
+      statsRequest.current++;
     };
   }, []);
 
-  function reset() {
+  function startExercise(mode: Direction, exercise: typeof sentence) {
     touched.current = true;
+    setSentence(exercise);
+    setQueuedDirection(null);
+    if (mode !== direction) {
+      setDirection(mode);
+      try {
+        localStorage.setItem("sj-direction", mode);
+      } catch {
+        // The new direction still applies for this session.
+      }
+    }
     setFeedback({ view: "editing", last: null });
     setAnswer("");
     setHintCount(0);
@@ -178,34 +190,22 @@ export default function Home() {
 
   function switchDirection() {
     const next = writing ? "jp-to-en" : "en-to-jp";
-    setDirection(next);
-    setSentence(practiceSentence(next, level, ++index.current));
-    reset();
-    try {
-      localStorage.setItem("sj-direction", next);
-    } catch {
-      // Keep using the selected direction for this session if storage is unavailable.
-    }
+    startExercise(next, practiceSentence(next, level, ++index.current));
   }
 
   async function nextSentence() {
     if (busy) return;
     touched.current = true;
     setBusy("next");
-    const fallback = practiceSentence(
-      direction,
-      level,
-      ++index.current,
-      sentence.text,
-    );
+    const next = queuedDirection ?? direction;
+    const fallback = practiceSentence(next, level, ++index.current, sentence.text);
     try {
       const response = await post("generate-sentence", {
-        translationDirection: direction,
+        translationDirection: next,
         userLevel: level,
       });
       const data = response.ok ? await response.json() : null;
-      setSentence(data && data.text !== sentence.text ? data : fallback);
-      reset();
+      startExercise(next, data && data.text !== sentence.text ? data : fallback);
       if (!data)
         setNotice(
           response.status === 429
@@ -213,8 +213,7 @@ export default function Home() {
             : "Using a saved exercise while generation is unavailable.",
         );
     } catch {
-      setSentence(fallback);
-      reset();
+      startExercise(next, fallback);
       setNotice("Using a saved exercise while generation is unavailable.");
     } finally {
       setBusy(null);
@@ -224,6 +223,19 @@ export default function Home() {
 
   function showLastCorrection() {
     if (last) setFeedback({ view: "replay", last });
+  }
+
+  async function refreshStats() {
+    // Corrections can finish while an earlier profile request is still in flight.
+    const request = ++statsRequest.current;
+    try {
+      const account = await getStats();
+      if (request !== statsRequest.current) return;
+      setStats(account);
+      setAccountError(false);
+    } catch {
+      if (request === statsRequest.current) setAccountError(true);
+    }
   }
 
   async function checkAnswer() {
@@ -266,11 +278,7 @@ export default function Home() {
               : "",
         },
       });
-      if (stats || result.progressUpdate) {
-        getStats()
-          .then(setStats)
-          .catch(() => setAccountError(true));
-      }
+      if (stats || result.progressUpdate) void refreshStats();
     } catch {
       setFeedback({
         view: "error",
@@ -313,7 +321,9 @@ export default function Home() {
     let start = selected.level;
     if (stats) {
       const account = await saveToAccount(selected, answers);
+      statsRequest.current++;
       setStats(account);
+      setAccountError(false);
       if (account) start = getRankDifficultyScore(account.rank);
     } else {
       localStorage.setItem(
@@ -328,8 +338,8 @@ export default function Home() {
     setPlacement(selected);
     setModal(null);
     index.current = 0;
-    setSentence(practiceSentence(direction, start, 0));
-    reset();
+    const next = queuedDirection ?? direction;
+    startExercise(next, practiceSentence(next, start, 0));
   }
 
   function changeAnswer(event: React.ChangeEvent<HTMLTextAreaElement>) {
@@ -425,6 +435,13 @@ export default function Home() {
               </div>
             )}
             {notice && <p className="muted text-sm mb-3">{notice}</p>}
+            {queuedDirection && (
+              <p role="status" className="note mb-3">
+                {queuedDirection === "en-to-jp"
+                  ? "Next sentence · English to Japanese"
+                  : "Next sentence · Japanese to English"}
+              </p>
+            )}
             <div className="answer">
               <textarea
                 ref={input}
@@ -608,7 +625,15 @@ export default function Home() {
       </main>
       {modal === "auth" && <AuthModal onClose={close} />}
       {modal === "profile" && stats && (
-        <ProfileModal stats={stats} onClose={close} />
+        <ProfileModal
+          stats={stats}
+          onClose={close}
+          loadingSentence={busy === "next"}
+          onChooseDirection={(next) => {
+            setQueuedDirection(next);
+            close();
+          }}
+        />
       )}
       {modal === "test" && (
         <PlacementTest autoKana={kana} onClose={close} onSave={savePlacement} />

@@ -1,4 +1,6 @@
 import type { JLPTLevel } from "@/data/grammarPoints";
+import type { UserLearningProfile } from "@/lib/adaptive";
+import type { Direction } from "@/lib/practice";
 import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { Dialog } from "./Dialog";
@@ -13,6 +15,7 @@ interface Point {
 export interface UserStats {
   totalAttempts: number;
   averageAccuracy: number;
+  directionStats?: UserLearningProfile["directionStats"];
   strongGrammarPoints: Point[];
   weakGrammarPoints: Point[];
   draggingGrammarPoints: Point[];
@@ -33,11 +36,16 @@ export interface UserStats {
 export function ProfileModal({
   stats,
   onClose,
+  onChooseDirection,
+  loadingSentence,
 }: {
   stats: UserStats;
   onClose: () => void;
+  onChooseDirection?: (direction: Direction) => void;
+  loadingSentence?: boolean;
 }) {
   const [error, setError] = useState(false);
+  const { directionStats } = stats;
   async function signOut() {
     try {
       if ((await fetch("/api/auth/signout", { method: "POST" })).ok)
@@ -81,6 +89,36 @@ export function ProfileModal({
             {stats.totalAttempts > 50 && "(last 50)"}
           </span>
         </div>
+        {directionStats && (
+          <section className="space-y-3">
+            <h3>Accuracy by direction (last 50 attempts)</h3>
+            {(["jp-to-en", "en-to-jp"] as const).map((direction) => {
+              const { count, averageAccuracy } = directionStats[direction];
+              const skill = direction === "jp-to-en" ? "Reading" : "Writing";
+              return (
+                <div key={direction} className="row flex-wrap">
+                  <div>
+                    <strong>{skill} Japanese</strong>
+                    <p className="text-sm">
+                      {averageAccuracy === null
+                        ? "No recent attempts"
+                        : `${Math.round(averageAccuracy * 100)}% · ${count} ${count === 1 ? "attempt" : "attempts"}`}
+                    </p>
+                  </div>
+                  {onChooseDirection && (
+                    <button
+                      className="secondary"
+                      disabled={loadingSentence}
+                      onClick={() => onChooseDirection(direction)}
+                    >
+                      Practice {skill.toLowerCase()} next
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        )}
         <div className="note">
           <strong>
             {stats.rank} · {stats.rankProgress.masteredPoints} of{" "}

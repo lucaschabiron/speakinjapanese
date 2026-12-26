@@ -53,6 +53,7 @@ export async function GET(request: NextRequest) {
     const userStats = {
       totalAttempts: profile.totalAttempts,
       averageAccuracy: profile.averageAccuracy,
+      directionStats: profile.directionStats,
       strongGrammarPoints: profile.strongGrammarPoints
         .map(toDisplayPoint)
         .filter(Boolean),

@@ -25,11 +25,34 @@ type GrammarMasteryRecord = {
   lastPracticed: Date;
 };
 
-type PracticeAttemptRecord = {
+type ScoredAttempt = {
+  originalLanguage: string;
+  targetLanguage: string;
   accuracyScore: number;
-  grammarPointsUsed: string[];
-  createdAt: Date;
 };
+
+function summarizeAccuracy(attempts: ScoredAttempt[]) {
+  const count = attempts.length;
+  return {
+    count,
+    averageAccuracy: count
+      ? attempts.reduce((sum, attempt) => sum + attempt.accuracyScore, 0) / count
+      : null,
+  };
+}
+
+function accuracyByDirection(attempts: ScoredAttempt[]) {
+  const summary = (source: string, target: string) =>
+    summarizeAccuracy(
+      attempts.filter(
+        (a) => a.originalLanguage === source && a.targetLanguage === target,
+      ),
+    );
+  return {
+    "jp-to-en": summary("ja", "en"),
+    "en-to-jp": summary("en", "ja"),
+  };
+}
 
 export interface UserLearningProfile {
   userId: string;
@@ -52,6 +75,7 @@ export interface UserLearningProfile {
   placementLabel: string;
   totalAttempts: number;
   averageAccuracy: number;
+  directionStats: ReturnType<typeof accuracyByDirection>;
   totalMasteredPoints: number;
   totalGrammarPoints: number;
   weakGrammarPoints: string[];
@@ -75,9 +99,10 @@ export async function getUserLearningProfile(
         orderBy: { createdAt: "desc" },
         take: 50,
         select: {
+          originalLanguage: true,
+          targetLanguage: true,
           accuracyScore: true,
           grammarPointsUsed: true,
-          createdAt: true,
         },
       },
     },
@@ -89,20 +114,13 @@ export async function getUserLearningProfile(
 
   const grammarMastery =
     user.grammarMastery as unknown as GrammarMasteryRecord[];
-  const recentAttempts =
-    user.practiceAttempts as unknown as PracticeAttemptRecord[];
+  const recentAttempts = user.practiceAttempts;
   const placementLevel =
     (user as typeof user & { placementLevel?: number }).placementLevel ?? 25;
   const placementLabel =
     (user as typeof user & { placementLabel?: string }).placementLabel ??
     "Complete beginner";
-  const averageAccuracy =
-    recentAttempts.length > 0
-      ? recentAttempts.reduce(
-          (sum, attempt) => sum + attempt.accuracyScore,
-          0,
-        ) / recentAttempts.length
-      : 0;
+  const averageAccuracy = summarizeAccuracy(recentAttempts).averageAccuracy ?? 0;
 
   const masteryMap = new Map(
     grammarMastery.map((entry) => [entry.grammarPointId, entry]),
@@ -171,6 +189,7 @@ export async function getUserLearningProfile(
     placementLabel,
     totalAttempts: user._count.practiceAttempts,
     averageAccuracy,
+    directionStats: accuracyByDirection(recentAttempts),
     totalMasteredPoints: rankEvaluation.masteredPointIds.length,
     totalGrammarPoints: grammarPoints.length,
     weakGrammarPoints,
