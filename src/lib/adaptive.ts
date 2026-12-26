@@ -135,13 +135,19 @@ export async function getUserLearningProfile(
   const recentGrammarPointIds = recentAttempts
     .slice(0, 6)
     .flatMap((attempt) => attempt.grammarPointsUsed);
-  const reviewQueue = Array.from(
-    new Set(
-      recentAttempts
-        .filter((attempt) => attempt.accuracyScore < 0.72)
-        .flatMap((attempt) => attempt.grammarPointsUsed),
-    ),
-  );
+  const mastered = new Set(rankEvaluation.masteredPointIds);
+  const recovered = new Set<string>();
+  const reviewQueue = new Set<string>();
+  // Newest first: a success on a mastered point clears only older mistakes.
+  for (const { accuracyScore, grammarPointsUsed } of recentAttempts) {
+    for (const id of grammarPointsUsed) {
+      if (accuracyScore < 0.72) {
+        if (!recovered.has(id)) reviewQueue.add(id);
+      } else if (mastered.has(id)) {
+        recovered.add(id);
+      }
+    }
+  }
 
   const weakGrammarPoints = grammarProgress
     .filter((point) => point.attempts >= 2 && point.band !== "mastered")
@@ -177,7 +183,7 @@ export async function getUserLearningProfile(
     strongGrammarPoints,
     draggingGrammarPoints: rankEvaluation.draggingPointIds,
     nextRankPreviewPoints: rankEvaluation.nextRankPreviewIds,
-    reviewQueue,
+    reviewQueue: [...reviewQueue],
     recentGrammarPointIds,
     grammarProgress,
   };
