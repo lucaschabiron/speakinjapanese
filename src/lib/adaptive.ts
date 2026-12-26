@@ -158,7 +158,13 @@ export async function getUserLearningProfile(
   const strongGrammarPoints = grammarProgress
     .filter((point) => point.band === "mastered" || point.band === "strong")
     .sort((a, b) => b.masteryLevel - a.masteryLevel || b.accuracy - a.accuracy)
-    .slice(0, 10)
+    // Keep the latest mastered concepts visible when they leave Focus next.
+    .filter(
+      (point, index) =>
+        index < 10 ||
+        (point.band === "mastered" &&
+          recentAttempts[0]?.grammarPointsUsed.includes(point.grammarPointId)),
+    )
     .map((point) => point.grammarPointId);
 
   return {

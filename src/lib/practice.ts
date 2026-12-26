@@ -1,4 +1,4 @@
-import { practiceCorpus } from "@/data/practiceCorpus";
+import { practiceCorpus, type PracticeSentence } from "@/data/practiceCorpus";
 import type { GeneratedSentence } from "./openai";
 import { placementRank } from "./placement";
 
@@ -17,13 +17,26 @@ export function practiceSentence(
       (rank === "n5" && item.id === "en-1") ||
       (rank === "n4" && item.id === "en-2"),
   );
+  const sentence = translateFrom(pool[index % pool.length], direction);
+  return sentence.text === previous
+    ? translateFrom(pool[(index + 1) % pool.length], direction)
+    : sentence;
+}
+
+export function practiceForPoint(direction: Direction, id: string) {
+  const item = practiceCorpus.find((entry) =>
+    entry.grammarPointsUsed.includes(id),
+  );
+  return item && translateFrom(item, direction);
+}
+
+function translateFrom(
+  item: PracticeSentence,
+  direction: Direction,
+): GeneratedSentence {
   const writing = direction === "en-to-jp";
-  const source = (item: (typeof pool)[number]) =>
-    writing ? item.english[0] : item.japanese;
-  let item = pool[index % pool.length];
-  if (source(item) === previous) item = pool[(index + 1) % pool.length];
   return {
-    text: source(item),
+    text: writing ? item.english[0] : item.japanese,
     language: writing ? "en" : "ja",
     expectedTranslations: writing ? [item.japanese] : item.english,
     grammarPointsUsed: item.grammarPointsUsed,

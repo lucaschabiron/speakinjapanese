@@ -1,4 +1,6 @@
 import type { JLPTLevel } from "@/data/grammarPoints";
+import type { GeneratedSentence } from "@/lib/openai";
+import { practiceForPoint, type Direction } from "@/lib/practice";
 import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { Dialog } from "./Dialog";
@@ -33,9 +35,14 @@ export interface UserStats {
 export function ProfileModal({
   stats,
   onClose,
+  practice,
 }: {
   stats: UserStats;
   onClose: () => void;
+  practice?: {
+    direction: Direction;
+    start: (sentence: GeneratedSentence, name: string) => void;
+  };
 }) {
   const [error, setError] = useState(false);
   async function signOut() {
@@ -45,9 +52,26 @@ export function ProfileModal({
     } catch {}
     setError(true);
   }
+  function practiceAction(point: Point) {
+    if (!practice) return null;
+    const sentence = practiceForPoint(practice.direction, point.id);
+    return sentence ? (
+      <button
+        className="link"
+        aria-label={`Practice ${point.name}`}
+        onClick={() => practice.start(sentence, point.name)}
+      >
+        Practice
+      </button>
+    ) : (
+      <small>No local example</small>
+    );
+  }
+
   const groups = [
     {
       title: "Focus next",
+      action: practiceAction,
       points: stats.weakGrammarPoints.length
         ? stats.weakGrammarPoints
         : stats.draggingGrammarPoints,
@@ -89,13 +113,13 @@ export function ProfileModal({
           <p className="mt-1">{stats.rankReason}</p>
         </div>
         {groups.map(
-          ({ title, points }) =>
+          ({ title, points, action }) =>
             points.length > 0 && (
               <section key={title}>
                 <h3>{title}</h3>
                 {points.map((point) => (
-                  <div key={point.id} className="row py-1 text-sm">
-                    <span>
+                  <div key={point.id} className="row flex-wrap py-1 text-sm">
+                    <span className="flex-1">
                       {point.name
                         .split(/([\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+(?:\/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+)*)/u)
                         .map((segment, index) =>
@@ -107,6 +131,7 @@ export function ProfileModal({
                         )} · {point.jlptLevel}
                     </span>
                     <span>{point.masteryLevel}%</span>
+                    {action?.(point)}
                   </div>
                 ))}
               </section>
