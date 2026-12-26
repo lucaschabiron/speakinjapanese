@@ -113,7 +113,10 @@ function practicePage(t: TestContext, initial: Direction, writable: boolean) {
   return { load, render, click, requests, saved, writes };
 }
 
-const toggle = "Switch translation direction";
+const toggle = {
+  "en-to-jp": "Switch translation direction (currently English to Japanese)",
+  "jp-to-en": "Switch translation direction (currently Japanese to English)",
+};
 const input = "Your translation";
 
 for (const [initial, next, source, target, answer] of [
@@ -124,10 +127,12 @@ for (const [initial, next, source, target, answer] of [
     const page = practicePage(t, initial, true);
     await page.load();
     assert.equal(page.render()("prompt").lang, target);
-    await page.click(toggle);
+    await page.click(toggle[initial]);
     assert.equal(page.saved.get("sj-direction"), next);
+    assert.ok(page.render()(toggle[next]).onClick);
     await page.load();
     assert.equal(page.render()("prompt").lang, source);
+    assert.ok(page.render()(toggle[next]).onClick);
     assert.equal(page.render()(input).lang, target);
   });
 
@@ -135,7 +140,7 @@ for (const [initial, next, source, target, answer] of [
     const page = practicePage(t, initial, false);
     await page.load();
     assert.equal(page.render()("prompt").lang, target);
-    await page.click(toggle);
+    await page.click(toggle[initial]);
     assert.deepEqual(page.writes, [next]);
     const screen = page.render();
     const prompt = screen("prompt");
@@ -168,7 +173,7 @@ for (const [initial, next, source, target, answer] of [
     assert.equal(following(input).lang, target);
     assert.equal(following(input).value, "");
     assert.equal(page.saved.get("sj-direction"), initial);
-    await page.click(toggle);
+    await page.click(toggle[next]);
     assert.equal(page.render()("prompt").lang, target);
   });
 }

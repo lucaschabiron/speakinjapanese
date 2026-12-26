@@ -196,7 +196,8 @@ for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
       },
     );
     const { render, click } = await mount(t, storage);
-    if (reading) await click("Switch translation direction");
+    if (reading)
+      await click("Switch translation direction (currently English to Japanese)");
     await click("Placement test");
     const input = render().find(
       (el) => el.props["aria-label"] === "Your placement translation",

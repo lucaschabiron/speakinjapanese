@@ -391,7 +391,11 @@ export default function Home() {
             <h1>Translation practice</h1>
             <button
               className="switch"
-              aria-label="Switch translation direction"
+              aria-label={
+                writing
+                  ? "Switch translation direction (currently English to Japanese)"
+                  : "Switch translation direction (currently Japanese to English)"
+              }
               onClick={switchDirection}
               disabled={!!busy}
             >
