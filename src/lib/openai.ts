@@ -181,8 +181,8 @@ const correctionSchema = {
   ],
 } as const;
 
-function clamp(value: number, min = 0, max = 1): number {
-  return Math.min(max, Math.max(min, value));
+function isScore(value: unknown): value is number {
+  return typeof value === "number" && value >= 0 && value <= 1;
 }
 
 function containsJapaneseScript(text: string): boolean {
@@ -416,14 +416,14 @@ Keep feedback concise, with one or two short sentences. Return only schema data.
 
     if (
       parsed &&
-      typeof parsed.meaningScore === "number" &&
+      isScore(parsed.meaningScore) &&
       typeof parsed.feedback === "string" &&
       Array.isArray(parsed.strengths) &&
       Array.isArray(parsed.grammarFeedback) &&
       Array.isArray(parsed.suggestions) &&
       !hasNonEnglishLearnerFeedback(parsed)
     ) {
-      const meaningScore = clamp(parsed.meaningScore);
+      const { meaningScore } = parsed;
       const feedback = {
         meaningScore,
         feedback: parsed.feedback,
@@ -438,15 +438,15 @@ Keep feedback concise, with one or two short sentences. Return only schema data.
       // The practice API uses accuracyScore for XP, retries and mastery.
       if (reading) return { ...feedback, accuracyScore: meaningScore };
       if (
-        typeof parsed.accuracyScore === "number" &&
-        typeof parsed.grammarScore === "number" &&
-        typeof parsed.naturalnessScore === "number"
+        isScore(parsed.accuracyScore) &&
+        isScore(parsed.grammarScore) &&
+        isScore(parsed.naturalnessScore)
       ) {
         return {
           ...feedback,
-          accuracyScore: clamp(parsed.accuracyScore),
-          grammarScore: clamp(parsed.grammarScore),
-          naturalnessScore: clamp(parsed.naturalnessScore),
+          accuracyScore: parsed.accuracyScore,
+          grammarScore: parsed.grammarScore,
+          naturalnessScore: parsed.naturalnessScore,
         };
       }
     }
