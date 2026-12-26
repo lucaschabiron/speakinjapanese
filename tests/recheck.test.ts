@@ -5,7 +5,10 @@ import { mountPracticePage } from "./practice-page";
 
 type ResponseScore = number | "offline" | "limited" | "unavailable";
 
-async function practice(scores: ResponseScore[]) {
+async function practice(
+  scores: ResponseScore[],
+  confirm?: (message: string) => boolean,
+) {
   const submissions: string[] = [];
   const page = mountPracticePage(
     new Map([
@@ -29,6 +32,7 @@ async function practice(scores: ResponseScore[]) {
         suggestions: [],
       });
     },
+    confirm,
   );
   await setImmediate();
   const review = () => page.find((props) => props.result !== undefined);
@@ -134,4 +138,22 @@ test("a failed first check of Japanese input leaves no correction to replay", as
   assert.deepEqual(submissions, [answer, answer]);
   page.element("switch").onClick!();
   assert.equal(page.button("View last correction"), undefined);
+});
+
+test("switching direction protects a draft hidden behind the last correction", async (t) => {
+  const confirm = t.mock.fn(() => false);
+  const { page, check } = await practice([0.8], confirm);
+  await check("First answer");
+  await page.click("Try again");
+  page.type("Unfinished revision");
+  await page.click("View last correction");
+  page.element("switch").onClick!();
+  assert.equal(confirm.mock.callCount(), 1);
+  assert.equal(page.input().value, "First answer");
+  await page.click("Back to editing");
+  assert.equal(page.input().value, "Unfinished revision");
+  confirm.mock.mockImplementation(() => true);
+  page.element("switch").onClick!();
+  assert.equal(confirm.mock.callCount(), 2);
+  assert.equal(page.input().value, "");
 });

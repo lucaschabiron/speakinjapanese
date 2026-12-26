@@ -45,6 +45,7 @@ type Props = {
 export function mountPracticePage(
   storage: Map<string, string>,
   request?: (url: string, init: RequestInit) => Promise<Response>,
+  confirm?: (message: string) => boolean,
 ) {
   let respond!: (response: Response) => void;
   const pending = new Promise<Response>((resolve) => (respond = resolve));
@@ -97,6 +98,7 @@ export function mountPracticePage(
       setItem: (key: string, value: string) => storage.set(key, value),
     },
     window: {
+      confirm,
       addEventListener(name: string, handler: typeof keydown) {
         if (name === "keydown") keydown = handler;
       },

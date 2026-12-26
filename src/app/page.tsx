@@ -177,6 +177,14 @@ export default function Home() {
   }
 
   function switchDirection() {
+    if (
+      answer.length > 0 &&
+      (!review || answer.trim() !== review.translation) &&
+      !window.confirm("Switch translation direction and discard your current answer?")
+    ) {
+      input.current?.focus({ preventScroll: true });
+      return;
+    }
     const next = writing ? "jp-to-en" : "en-to-jp";
     setDirection(next);
     setSentence(practiceSentence(next, level, ++index.current));
