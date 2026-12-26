@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { isValidTranslationSource } from "./translation-validation";
 import {
   openRouterModel,
   requestOpenRouter,
@@ -323,25 +324,30 @@ Constraints:
       maxOutputTokens: 500,
     });
 
+    const expectedTranslations = parsed?.expectedTranslations?.filter((text) =>
+      text.trim(),
+    );
+    const grammarPointsUsed = Array.isArray(parsed?.grammarPointsUsed)
+      ? [...new Set(parsed.grammarPointsUsed)]
+      : [];
     if (
-      parsed &&
-      parsed.sentence?.trim() &&
+      expectedTranslations?.length &&
+      isValidTranslationSource(
+        parsed.sentence,
+        expectedTranslations,
+        grammarPointsUsed,
+      ) &&
       parsed.language ===
         (request.translationDirection === "jp-to-en" ? "ja" : "en") &&
-      parsed.grammarPointsUsed?.length &&
-      parsed.grammarPointsUsed.every((id) =>
-        request.targetGrammarPoints.includes(id),
-      ) &&
-      parsed.expectedTranslations?.some((text) => text.trim())
+      grammarPointsUsed.length &&
+      grammarPointsUsed.every((id) => request.targetGrammarPoints.includes(id))
     ) {
       return {
         text: parsed.sentence,
         language: parsed.language,
-        grammarPointsUsed: [...new Set(parsed.grammarPointsUsed)],
+        grammarPointsUsed,
         difficulty: Number.isFinite(parsed.difficulty) ? parsed.difficulty : 5,
-        expectedTranslations: parsed.expectedTranslations.filter((text) =>
-          text.trim(),
-        ),
+        expectedTranslations,
         topic: parsed.topic,
         hints: parsed.hints,
       };
