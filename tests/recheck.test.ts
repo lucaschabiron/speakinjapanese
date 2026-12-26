@@ -65,6 +65,23 @@ test("viewing the last correction keeps edits and R returns focus to the draft",
   assert.deepEqual(submissions, ["First answer"]);
 });
 
+test("keyboard navigation restores focus on touch screens without focusing pointer skips", async (t) => {
+  const { page, check } = await practice([0.8, 0.9]);
+  const focus = t.mock.fn();
+  page.input().ref!.current = { focus };
+  await page.click("Skip", 1);
+  assert.equal(focus.mock.callCount(), 0);
+  await page.click("Skip", 0);
+  assert.equal(focus.mock.callCount(), 1);
+  await check("First");
+  await page.click("Next sentence", 0);
+  assert.equal(focus.mock.callCount(), 2);
+  await check("Another answer");
+  page.press("n");
+  await setImmediate();
+  assert.equal(focus.mock.callCount(), 3);
+});
+
 test("only a changed translation gets a new score and comparison", async () => {
   const { page, check, review, submissions } = await practice([0.6, 0.8, 0.9]);
   await check("First");

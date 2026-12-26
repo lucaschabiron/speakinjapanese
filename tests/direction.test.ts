@@ -11,7 +11,7 @@ type Props = {
   disabled?: boolean;
   readOnly?: boolean;
   value?: string;
-  onClick?: () => void | Promise<void>;
+  onClick?: (event?: { detail: number }) => void | Promise<void>;
   onChange?: (event: {
     target: { value: string; selectionStart: number };
   }) => void;
@@ -108,7 +108,7 @@ function practicePage(t: TestContext, initial: Direction, writable: boolean) {
   async function click(name: string) {
     const button = render()(name);
     assert.ok(button.onClick && !button.disabled);
-    await button.onClick();
+    await button.onClick({ detail: 1 });
   }
   return { load, render, click, requests, saved, writes };
 }

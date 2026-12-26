@@ -33,7 +33,7 @@ type Props = {
   ref?: { current: { focus: () => void } | null };
   onChange?: (event: { target: { value: string; selectionStart: number } }) => void;
   "aria-checked"?: boolean;
-  onClick?: () => void | Promise<void>;
+  onClick?: (event?: { detail: number }) => void | Promise<void>;
   onSave?: (
     result: placement.PlacementResult,
     answers: placement.PlacementAnswerRecord[],
@@ -136,10 +136,10 @@ export function mountPracticePage(
       render();
       return buttons.get(label);
     },
-    async click(label: string) {
+    async click(label: string, detail = 1) {
       const button = this.button(label);
       assert.ok(button?.onClick && !button.disabled, label);
-      await button.onClick();
+      await button.onClick({ detail });
     },
     input() {
       const field = this.find((props) => !!props.onChange);
