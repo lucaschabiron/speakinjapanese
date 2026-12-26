@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AUTH_COOKIE_NAME, validateAuthSession } from '@/lib/auth';
 import { getUserLearningProfile, seedUserProgressFromPlacement } from '@/lib/adaptive';
 import { prisma } from '@/lib/prisma';
-import { placementQuestionBank, readPlacementAnswers, getPlacementResult } from '@/lib/placement';
+import { parsePlacementAnswers, finalizePlacementResult } from '@/lib/placement';
 
 export async function GET(request: NextRequest) {
   try {
@@ -57,14 +57,12 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json().catch(() => null);
-    if (!Number.isFinite(body?.placementLevel) ||
-        !Array.isArray(body.placementAnswers) ||
-        body.placementAnswers.length > placementQuestionBank.length) {
+    const placementAnswers = parsePlacementAnswers(body?.placementAnswers);
+    if (!placementAnswers) {
       return NextResponse.json({ error: 'Invalid placement' }, { status: 400 });
     }
-    const placement = getPlacementResult(body.placementLevel);
+    const placement = finalizePlacementResult(placementAnswers);
     const placementLabel = placement.label;
-    const placementAnswers = readPlacementAnswers(JSON.stringify(body.placementAnswers));
 
     await prisma.user.update({
       where: { id: userId },

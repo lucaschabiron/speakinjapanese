@@ -75,7 +75,9 @@ export function ProfileModal({
             {stats.totalAttempts === 1 ? "attempt" : "attempts"}
           </span>
           <span>
-            {Math.round(stats.averageAccuracy * 100)}% accuracy{" "}
+            {stats.totalAttempts === 0
+              ? "No attempts yet"
+              : `${Math.round(stats.averageAccuracy * 100)}% accuracy`}{" "}
             {stats.totalAttempts > 50 && "(last 50)"}
           </span>
         </div>
@@ -94,7 +96,15 @@ export function ProfileModal({
                 {points.map((point) => (
                   <div key={point.id} className="row py-1 text-sm">
                     <span>
-                      {point.name} · {point.jlptLevel}
+                      {point.name
+                        .split(/([\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+(?:\/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]+)*)/u)
+                        .map((segment, index) =>
+                          index % 2 === 1 ? (
+                            <span key={index} lang="ja">{segment}</span>
+                          ) : (
+                            segment
+                          ),
+                        )} · {point.jlptLevel}
                     </span>
                     <span>{point.masteryLevel}%</span>
                   </div>
