@@ -72,7 +72,7 @@ export const practiceCorpus: PracticeSentence[] = [
       "After I eat, I will take a walk.",
       "I will go for a walk after eating.",
     ],
-    grammarPointsUsed: ["te_form", "particle_kara_made", "present_tense"],
+    grammarPointsUsed: ["te_form", "present_tense"],
     difficulty: 4,
     topic: "daily life",
     hints: ["から here means after.", "The first verb is in て-form."],
