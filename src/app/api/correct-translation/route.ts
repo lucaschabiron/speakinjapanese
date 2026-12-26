@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { correctTranslation } from "@/lib/openai";
+import { isValidTranslationSource } from "@/lib/translation-validation";
 import { grammarPoints } from "@/data/grammarPoints";
 import { AUTH_COOKIE_NAME, validateAuthSession } from "@/lib/auth";
 import { updateUserProgress } from "@/lib/adaptive";
@@ -24,22 +25,13 @@ export async function POST(request: NextRequest) {
     } = body;
 
     if (
-      typeof originalText !== "string" ||
-      !originalText.trim() ||
-      originalText.length > 1000 ||
+      !isValidTranslationSource(originalText, expectedTranslations, ids) ||
       typeof userTranslation !== "string" ||
       !userTranslation.trim() ||
       userTranslation.length > 1000 ||
       !(
         (originalLanguage === "ja" && targetLanguage === "en") ||
         (originalLanguage === "en" && targetLanguage === "ja")
-      ) ||
-      !Array.isArray(ids) ||
-      ids.length > 10 ||
-      !Array.isArray(expectedTranslations) ||
-      expectedTranslations.length > 6 ||
-      !expectedTranslations.every(
-        (text) => typeof text === "string" && text.length <= 1000,
       )
     ) {
       return NextResponse.json(
