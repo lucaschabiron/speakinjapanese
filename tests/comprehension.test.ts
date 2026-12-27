@@ -9,6 +9,8 @@ test("reading practice requests comprehension only and uses it for progress", as
   const saved = process.env;
   process.env = { ...saved };
   delete process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENAI_CORRECTION_MODEL;
+  delete process.env.OPENAI_MODEL;
   process.env.OPENAI_API_KEY = "test-key";
   t.after(() => {
     process.env = saved;
@@ -20,6 +22,8 @@ test("reading practice requests comprehension only and uses it for progress", as
     "fetch",
     async (_input: unknown, init: RequestInit) => {
       const request = JSON.parse(String(init.body));
+      assert.equal(request.model, "gpt-6.1-terra");
+      assert.equal(request.reasoning?.effort, "none");
       const format = request.text.format;
       schemas.push(Object.keys(format.schema.properties));
       const data = {

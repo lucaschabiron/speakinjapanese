@@ -8,7 +8,7 @@ A minimalist AI-powered platform for practicing Japanese translation with adapti
 - React 19 and TypeScript
 - Tailwind CSS v4 with shadcn/ui primitives
 - PostgreSQL with Prisma ORM
-- OpenAI Responses API with GPT-6.3 Astra for exercises, feedback and placement
+- OpenAI Responses API with GPT-6.1 Terra for exercises, feedback and placement
 - Magic-link authentication via Resend HTTPS or SMTP
 
 ## Features
@@ -75,8 +75,8 @@ Open `http://localhost:3000`.
 
 ```env
 OPENAI_API_KEY=
-OPENAI_GENERATION_MODEL=gpt-6.3-astra
-OPENAI_CORRECTION_MODEL=gpt-6.3-astra
+OPENAI_GENERATION_MODEL=gpt-6.1-terra
+OPENAI_CORRECTION_MODEL=gpt-6.1-terra
 
 # Optional alternative when OPENAI_API_KEY is empty
 OPENROUTER_API_KEY=
@@ -96,7 +96,7 @@ EMAIL_FROM=noreply@speakinjapanese.com
 
 ## Model routing
 
-Set `OPENAI_API_KEY` on the server. OpenAI takes precedence when both keys are present. Generation, practice feedback and placement default to `gpt-6.3-astra` with low reasoning effort. Requests use strict JSON schemas and `store: false`. Incomplete responses are rejected.
+Set `OPENAI_API_KEY` on the server. OpenAI takes precedence when both keys are present. Generation, practice feedback and placement default to `gpt-6.1-terra` with reasoning disabled (`reasoning.effort: "none"`). Requests use strict JSON schemas and `store: false`. Incomplete responses are rejected.
 
 `OPENAI_GENERATION_MODEL` controls generation. `OPENAI_CORRECTION_MODEL` controls both practice feedback and placement. If either setting is blank or absent, the task uses `OPENAI_MODEL` if set, then the default.
 

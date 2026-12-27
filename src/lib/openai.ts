@@ -10,7 +10,7 @@ import { GrammarPoint } from "@/data/grammarPoints";
 
 let openai: OpenAI | null = null;
 const loggedModelSelections = new Set<string>();
-const astraModel = "gpt-6.3-astra";
+const terraModel = "gpt-6.1-terra";
 
 function getOpenAIClient(apiKey: string): OpenAI {
   if (!openai) {
@@ -29,7 +29,7 @@ function openAIModel(task: ModelTask): string {
     task === "generation"
       ? process.env.OPENAI_GENERATION_MODEL
       : process.env.OPENAI_CORRECTION_MODEL;
-  return configured?.trim() || process.env.OPENAI_MODEL?.trim() || astraModel;
+  return configured?.trim() || process.env.OPENAI_MODEL?.trim() || terraModel;
 }
 
 function providerConfig() {
@@ -216,7 +216,7 @@ export async function createStructuredResponse<T>(
 
   const client = getOpenAIClient(config.apiKey);
   const model = openAIModel(params.task);
-  const isAstra = model === astraModel;
+  const isAstra = model === "gpt-6.3-astra";
   if (process.env.NODE_ENV !== "production") {
     const logKey = `${params.task}:${model}`;
     if (!loggedModelSelections.has(logKey)) {
@@ -231,8 +231,13 @@ export async function createStructuredResponse<T>(
       store: false,
       instructions: params.instructions,
       input: params.input,
-      reasoning: isAstra ? { effort: "low" } : undefined,
-      // Reasoning and the final JSON share a single output budget.
+      reasoning:
+        model === terraModel
+          ? { effort: "none" }
+          : isAstra
+            ? { effort: "low" }
+            : undefined,
+      // Only an explicit Astra override needs extra space for reasoning.
       max_output_tokens: params.maxOutputTokens + (isAstra ? 512 : 0),
       text: {
         format: {

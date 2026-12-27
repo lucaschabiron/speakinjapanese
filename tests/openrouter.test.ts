@@ -27,11 +27,11 @@ function configure(t: TestContext) {
   delete process.env.OPENAI_BASE_URL;
 }
 
-test("OpenAI takes precedence with Astra defaults and per-task overrides", (t) => {
+test("OpenAI takes precedence with Terra defaults and per-task overrides", (t) => {
   configure(t);
   assert.equal(getModelProvider(), "openai");
-  assert.equal(getConfiguredModel("generation"), "gpt-6.3-astra");
-  assert.equal(getConfiguredModel("correction"), "gpt-6.3-astra");
+  assert.equal(getConfiguredModel("generation"), "gpt-6.1-terra");
+  assert.equal(getConfiguredModel("correction"), "gpt-6.1-terra");
   process.env.OPENAI_MODEL = " shared ";
   process.env.OPENAI_GENERATION_MODEL = " ";
   process.env.OPENAI_CORRECTION_MODEL = " custom ";
@@ -144,7 +144,7 @@ test("generation, reading and placement use strict OpenRouter schemas with the r
   ]);
 });
 
-test("Astra failures never grade a partial answer or forward it to OpenRouter", async (t) => {
+test("OpenAI failures never grade partial answers or switch to OpenRouter", async (t) => {
   configure(t);
   const calls: { url: string; init: RequestInit }[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
@@ -175,7 +175,19 @@ test("Astra failures never grade a partial answer or forward it to OpenRouter", 
     gradePlacementStage(0, ["didnt go school yesterday", null, null, null]);
   await assert.rejects(grade);
   await assert.rejects(grade);
-  assert.equal(calls.length, 2);
+  await assert.rejects(
+    generateSentence(
+      {
+        targetGrammarPoints: ["past_tense"],
+        userLevel: 25,
+        translationDirection: "jp-to-en",
+      },
+      grammarPoints,
+    ),
+  );
+  process.env.OPENAI_CORRECTION_MODEL = "gpt-6.3-astra";
+  await assert.rejects(grade);
+  const requests = [];
   for (const { url, init } of calls) {
     assert.equal(url, "https://api.openai.com/v1/responses");
     assert.equal(
@@ -183,12 +195,16 @@ test("Astra failures never grade a partial answer or forward it to OpenRouter", 
       "Bearer test-direct",
     );
     const body = JSON.parse(String(init.body));
-    assert.equal(body.model, "gpt-6.3-astra");
-    assert.equal(body.reasoning.effort, "low");
     assert.equal(body.store, false);
-    assert.equal(body.text.format.name, "placement_round");
     assert.equal(body.text.format.strict, true);
+    requests.push([body.text.format.name, body.model, body.reasoning?.effort]);
   }
+  assert.deepEqual(requests, [
+    ["placement_round", "gpt-6.1-terra", "none"],
+    ["placement_round", "gpt-6.1-terra", "none"],
+    ["generated_sentence", "gpt-6.1-terra", "none"],
+    ["placement_round", "gpt-6.3-astra", "low"],
+  ]);
 });
 
 test("OpenRouter failures cannot silently send student answers to OpenAI or score a miss", async (t) => {
