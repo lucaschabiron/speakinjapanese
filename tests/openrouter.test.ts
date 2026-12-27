@@ -21,10 +21,30 @@ function configure(t: TestContext) {
   };
   delete process.env.OPENROUTER_GENERATION_MODEL;
   delete process.env.OPENROUTER_CORRECTION_MODEL;
+  delete process.env.OPENAI_GENERATION_MODEL;
+  delete process.env.OPENAI_CORRECTION_MODEL;
+  delete process.env.OPENAI_MODEL;
+  delete process.env.OPENAI_BASE_URL;
 }
 
-test("OpenRouter takes precedence and models can change independently", (t) => {
+test("OpenAI takes precedence with Astra defaults and per-task overrides", (t) => {
   configure(t);
+  assert.equal(getModelProvider(), "openai");
+  assert.equal(getConfiguredModel("generation"), "gpt-6.3-astra");
+  assert.equal(getConfiguredModel("correction"), "gpt-6.3-astra");
+  process.env.OPENAI_MODEL = " shared ";
+  process.env.OPENAI_GENERATION_MODEL = " ";
+  process.env.OPENAI_CORRECTION_MODEL = " custom ";
+  assert.equal(getConfiguredModel("generation"), "shared");
+  assert.equal(getConfiguredModel("correction"), "custom");
+  process.env.OPENAI_GENERATION_MODEL = "specific";
+  assert.equal(getConfiguredModel("generation"), "specific");
+  assert.equal(getConfiguredModel("correction"), "custom");
+});
+
+test("OpenRouter remains available without an OpenAI key", (t) => {
+  configure(t);
+  process.env.OPENAI_API_KEY = " ";
   assert.equal(getModelProvider(), "openrouter");
   assert.equal(getConfiguredModel("generation"), "mistralai/mistral-5-nano");
   assert.equal(getConfiguredModel("correction"), "mistralai/mistral-5-flash");
@@ -32,10 +52,6 @@ test("OpenRouter takes precedence and models can change independently", (t) => {
   assert.equal(getConfiguredModel("generation"), "example/model");
   assert.equal(getConfiguredModel("correction"), "mistralai/mistral-5-flash");
   process.env.OPENROUTER_API_KEY = " ";
-  process.env.OPENAI_CORRECTION_MODEL = "legacy";
-  assert.equal(getModelProvider(), "openai");
-  assert.equal(getConfiguredModel("correction"), "legacy");
-  delete process.env.OPENAI_API_KEY;
   assert.equal(getModelProvider(), null);
   assert.equal(getConfiguredModel("generation"), null);
 });
@@ -128,8 +144,56 @@ test("generation, reading and placement use strict OpenRouter schemas with the r
   ]);
 });
 
+test("Astra failures never grade a partial answer or forward it to OpenRouter", async (t) => {
+  configure(t);
+  const calls: { url: string; init: RequestInit }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls.push({ url: String(url), init });
+    if (calls.length > 1) return new Response(null, { status: 429 });
+    return Response.json({
+      object: "response",
+      status: "incomplete",
+      incomplete_details: { reason: "max_output_tokens" },
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          content: [
+            {
+              type: "output_text",
+              text: JSON.stringify({
+                grades: [{ id: "n5-a", meaning: true, grammar: true }],
+              }),
+              annotations: [],
+            },
+          ],
+        },
+      ],
+    });
+  });
+  const grade = () =>
+    gradePlacementStage(0, ["didnt go school yesterday", null, null, null]);
+  await assert.rejects(grade);
+  await assert.rejects(grade);
+  assert.equal(calls.length, 2);
+  for (const { url, init } of calls) {
+    assert.equal(url, "https://api.openai.com/v1/responses");
+    assert.equal(
+      new Headers(init.headers).get("authorization"),
+      "Bearer test-direct",
+    );
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.model, "gpt-6.3-astra");
+    assert.equal(body.reasoning.effort, "low");
+    assert.equal(body.store, false);
+    assert.equal(body.text.format.name, "placement_round");
+    assert.equal(body.text.format.strict, true);
+  }
+});
+
 test("OpenRouter failures cannot silently send student answers to OpenAI or score a miss", async (t) => {
   configure(t);
+  delete process.env.OPENAI_API_KEY;
   const urls: string[] = [];
   const responses = [
     new Response(null, { status: 429 }),

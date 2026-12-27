@@ -10,15 +10,12 @@ import { GrammarPoint } from "@/data/grammarPoints";
 
 let openai: OpenAI | null = null;
 const loggedModelSelections = new Set<string>();
+const astraModel = "gpt-6.3-astra";
 
-function getOpenAIClient(): OpenAI | null {
-  if (!process.env.OPENAI_API_KEY) {
-    return null;
-  }
-
+function getOpenAIClient(apiKey: string): OpenAI {
   if (!openai) {
     openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
+      apiKey,
       timeout: 12000,
       maxRetries: 0,
     });
@@ -27,25 +24,24 @@ function getOpenAIClient(): OpenAI | null {
   return openai;
 }
 
-function getPreferredModels(task: ModelTask): string[] {
+function openAIModel(task: ModelTask): string {
   const configured =
-    (task === "generation"
+    task === "generation"
       ? process.env.OPENAI_GENERATION_MODEL
-      : process.env.OPENAI_CORRECTION_MODEL) ?? process.env.OPENAI_MODEL;
+      : process.env.OPENAI_CORRECTION_MODEL;
+  return configured?.trim() || process.env.OPENAI_MODEL?.trim() || astraModel;
+}
 
-  if (configured?.trim()) {
-    return [configured.trim()];
-  }
-
-  return task === "generation"
-    ? ["gpt-5.4-nano", "gpt-5.4-mini"]
-    : ["gpt-5.4-mini", "gpt-5.4"];
+function providerConfig() {
+  const direct = process.env.OPENAI_API_KEY?.trim();
+  if (direct) return { provider: "openai", apiKey: direct } as const;
+  const router = process.env.OPENROUTER_API_KEY?.trim();
+  if (router) return { provider: "openrouter", apiKey: router } as const;
+  return null;
 }
 
 export function getModelProvider() {
-  if (process.env.OPENROUTER_API_KEY?.trim()) return "openrouter";
-  if (process.env.OPENAI_API_KEY?.trim()) return "openai";
-  return null;
+  return providerConfig()?.provider ?? null;
 }
 
 export function getConfiguredModel(task: ModelTask) {
@@ -53,7 +49,7 @@ export function getConfiguredModel(task: ModelTask) {
     case "openrouter":
       return openRouterModel(task);
     case "openai":
-      return getPreferredModels(task)[0];
+      return openAIModel(task);
     default:
       return null;
   }
@@ -212,63 +208,55 @@ export async function createStructuredResponse<T>(
 ): Promise<T> {
   // Choose once per request. Never resend a learner's answer to a different
   // provider on a timeout, invalid response or quota error.
-  const key = process.env.OPENROUTER_API_KEY?.trim();
-  if (key) return requestOpenRouter<T>(params, key);
-  const client = getOpenAIClient();
-  if (!client) {
-    throw new Error("OpenAI client unavailable");
+  const config = providerConfig();
+  if (!config) throw new Error("No model provider configured");
+  if (config.provider === "openrouter") {
+    return requestOpenRouter<T>(params, config.apiKey);
   }
 
-  let lastError: unknown = null;
-
-  for (const model of getPreferredModels(params.task)) {
-    if (process.env.NODE_ENV !== "production") {
-      const logKey = `${params.task}:${model}`;
-      if (!loggedModelSelections.has(logKey)) {
-        console.info(`[openai] ${params.task} model: ${model}`);
-        loggedModelSelections.add(logKey);
-      }
+  const client = getOpenAIClient(config.apiKey);
+  const model = openAIModel(params.task);
+  const isAstra = model === astraModel;
+  if (process.env.NODE_ENV !== "production") {
+    const logKey = `${params.task}:${model}`;
+    if (!loggedModelSelections.has(logKey)) {
+      console.info(`[openai] ${params.task} model: ${model}`);
+      loggedModelSelections.add(logKey);
     }
+  }
 
-    try {
-      const response = await client.responses.create({
-        model,
-        store: false,
-        instructions: params.instructions,
-        input: params.input,
-        max_output_tokens: params.maxOutputTokens,
-        text: {
-          format: {
-            type: "json_schema",
-            name: params.schemaName,
-            strict: true,
-            schema: params.schema,
-          },
+  try {
+    const response = await client.responses.create({
+      model,
+      store: false,
+      instructions: params.instructions,
+      input: params.input,
+      reasoning: isAstra ? { effort: "low" } : undefined,
+      // Reasoning and the final JSON share a single output budget.
+      max_output_tokens: params.maxOutputTokens + (isAstra ? 512 : 0),
+      text: {
+        format: {
+          type: "json_schema",
+          name: params.schemaName,
+          strict: true,
+          schema: params.schema,
         },
-      });
+      },
+    });
 
-      const text = response.output_text?.trim();
-      if (!text) {
-        throw new Error(`Empty response from model ${model}`);
-      }
-
-      return JSON.parse(text) as T;
-    } catch (error) {
-      lastError = error;
-      console.error(
-        "Model request failed",
-        model,
-        error instanceof OpenAI.APIError
-          ? error.status
-          : "invalid or timed out",
-      );
-      if (error instanceof OpenAI.APIError && error.status !== 404) break;
+    const text = response.output_text?.trim();
+    if (response.status !== "completed" || !text) {
+      throw new Error(`Incomplete response from model ${model}`);
     }
+    return JSON.parse(text) as T;
+  } catch (error) {
+    console.error(
+      "Model request failed",
+      model,
+      error instanceof OpenAI.APIError ? error.status : "invalid or timed out",
+    );
+    throw error;
   }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("OpenAI request failed");
 }
 
 export async function generateSentence(

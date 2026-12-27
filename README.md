@@ -8,7 +8,7 @@ A minimalist AI-powered platform for practicing Japanese translation with adapti
 - React 19 and TypeScript
 - Tailwind CSS v4 with shadcn/ui primitives
 - PostgreSQL with Prisma ORM
-- OpenRouter Chat Completions with Mistral 5 Nano and Flash for structured feedback
+- OpenAI Responses API with GPT-6.3 Astra for exercises, feedback and placement
 - Magic-link authentication via Resend HTTPS or SMTP
 
 ## Features
@@ -74,14 +74,15 @@ Open `http://localhost:3000`.
 ## Environment Variables
 
 ```env
+OPENAI_API_KEY=
+OPENAI_GENERATION_MODEL=gpt-6.3-astra
+OPENAI_CORRECTION_MODEL=gpt-6.3-astra
+
+# Optional alternative when OPENAI_API_KEY is empty
 OPENROUTER_API_KEY=
 OPENROUTER_GENERATION_MODEL=mistralai/mistral-5-nano
 OPENROUTER_CORRECTION_MODEL=mistralai/mistral-5-flash
 
-# Optional direct OpenAI configuration for installations without OpenRouter
-OPENAI_API_KEY=
-OPENAI_GENERATION_MODEL=gpt-5.4-nano
-OPENAI_CORRECTION_MODEL=gpt-5.4-mini
 DATABASE_URL=
 APP_URL=http://localhost:3000
 EMAIL_SERVER_HOST=
@@ -95,15 +96,17 @@ EMAIL_FROM=noreply@speakinjapanese.com
 
 ## Model routing
 
-Set `OPENROUTER_API_KEY` on the server to activate OpenRouter. Nano generates exercises. Flash grades practice and placement. Both model IDs are configurable independently. Requests require structured outputs and request ZDR with data collection denied. The output budget includes room for reasoning.
+Set `OPENAI_API_KEY` on the server. OpenAI takes precedence when both keys are present. Generation, practice feedback and placement default to `gpt-6.3-astra` with low reasoning effort. Requests use strict JSON schemas and `store: false`. Incomplete responses are rejected.
 
-With no OpenRouter key, installations with `OPENAI_API_KEY` keep using the OpenAI Responses API. This lets existing installations roll back by removing the OpenRouter key. A failed OpenRouter request never triggers a retry through OpenAI. Without either key, the health check reports a degraded service.
+`OPENAI_GENERATION_MODEL` controls generation. `OPENAI_CORRECTION_MODEL` controls both practice feedback and placement. If either setting is blank or absent, the task uses `OPENAI_MODEL` if set, then the default.
+
+With an empty OpenAI key, `OPENROUTER_API_KEY` enables OpenRouter with structured outputs, zero data retention requested and data collection denied. A failed request never switches providers or models. Without either key, the health check reports a degraded service.
 
 After deployment, check the provider and model IDs at `/api/health`. This checks configuration and database availability. Run the optional live evaluation below to check model access and grading.
 
 ## Live evaluation
 
-Run `node --import tsx scripts/evaluate-placement.ts` with a server-side key in the environment. The script sends synthetic translations through the same grading path as placement and makes billable requests. It does not use learner records or write progress. Run it with each candidate model using `OPENROUTER_CORRECTION_MODEL`. Compare false positives, false negatives and latency before switching models. The offline test suite uses mocked responses.
+Run `node --import tsx scripts/evaluate-placement.ts` with a server-side key in the environment. The script sends synthetic translations through the same grading path as placement and makes billable requests. It does not use learner records or write progress. Run it with each candidate model using `OPENAI_CORRECTION_MODEL` or, for OpenRouter, `OPENROUTER_CORRECTION_MODEL`. Compare false positives, false negatives and latency before switching models. The offline test suite uses mocked responses.
 
 ## Production
 

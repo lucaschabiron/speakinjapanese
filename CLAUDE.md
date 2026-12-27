@@ -18,7 +18,7 @@ A minimalist AI-powered platform for practicing Japanese translation with adapti
 - **Framework**: Next.js 15 with TypeScript and App Router
 - **Styling**: Tailwind CSS v4 with shadcn/ui components
 - **Database**: PostgreSQL with Prisma ORM
-- **AI**: OpenAI GPT-4o-nano (anonymous) / GPT-4o-mini (authenticated) for sentence generation and correction
+- **AI**: OpenAI GPT-6.3 Astra for sentence generation, correction and placement. See [model routing](README.md#model-routing) for overrides and OpenRouter support.
 - **Authentication**: Custom magic link system (no third-party auth)
 - **Theme**: next-themes with system preference detection
 - **Icons**: Lucide React icons

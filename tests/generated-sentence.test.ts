@@ -41,6 +41,7 @@ async function exercise(
   };
   const saved = process.env;
   process.env = { ...saved, OPENROUTER_API_KEY: "test-router" };
+  delete process.env.OPENAI_API_KEY;
   t.after(() => {
     process.env = saved;
   });

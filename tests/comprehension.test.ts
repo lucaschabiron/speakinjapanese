@@ -35,6 +35,7 @@ test("reading practice requests comprehension only and uses it for progress", as
       };
       return Response.json({
         object: "response",
+        status: "completed",
         output: [
           {
             type: "message",

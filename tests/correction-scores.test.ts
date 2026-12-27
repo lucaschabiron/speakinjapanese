@@ -84,6 +84,7 @@ async function practice(t: TestContext, direction: Direction) {
   );
   shared.prisma = Object.assign(db, store, { $transaction: transaction });
   process.env = { ...env, OPENROUTER_API_KEY: "test-router" };
+  delete process.env.OPENAI_API_KEY;
   t.after(() => {
     process.env = env;
     if (previous === undefined) delete shared.prisma;
