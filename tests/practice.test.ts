@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { NextRequest } from "next/server";
 import { POST as generate } from "../src/app/api/generate-sentence/route";
 import { POST as correct } from "../src/app/api/correct-translation/route";
@@ -156,7 +157,7 @@ test("guest practice keeps the suggested rank in both directions on reload", () 
 });
 
 for (const direction of ["en-to-jp", "jp-to-en"] as const) {
-  test(`guest placement survives interaction before stats load (${direction})`, async () => {
+  test(`guest practice restores placement and direction after the account check (${direction})`, async () => {
     const { result, answers } = replayPlacement(["n5-a"]);
     const rank = placementRank(result.level);
     const pool = practiceCorpus.filter((item) =>
@@ -181,8 +182,8 @@ for (const direction of ["en-to-jp", "jp-to-en"] as const) {
 
     if (writing) {
       const resumed = mountPracticePage(storage);
-      resumed.element("kana").onClick!();
       await resumed.resolveGuest();
+      resumed.element("kana").onClick!();
       assert.equal(resumed.element("prompt").children, prompts[0]);
       assert.equal(resumed.element("kana")["aria-checked"], false);
       resumed.element("kana").onClick!();
@@ -190,10 +191,10 @@ for (const direction of ["en-to-jp", "jp-to-en"] as const) {
     }
 
     const resumed = mountPracticePage(storage);
+    assert.equal(resumed.element("switch").disabled, true);
+    await resumed.resolveGuest();
     resumed.element("switch").onClick!();
     const switched = resumed.element("prompt").children;
-    await resumed.resolveGuest();
-    assert.equal(resumed.element("prompt").children, switched);
     assert.ok(
       reverse.includes(String(switched)),
       `Expected a ${rank} exercise after switching, got ${switched}`,
@@ -212,7 +213,7 @@ for (const direction of ["en-to-jp", "jp-to-en"] as const) {
   });
 }
 
-test("a generated exercise keeps its hints and draft when the other direction is skipped", async () => {
+test("guest Skip generates on demand and keeps the previous direction's hints and draft", async () => {
   const generated = {
     ...practiceSentence("en-to-jp", 25, 0),
     text: "I have coffee every morning.",
@@ -228,6 +229,8 @@ test("a generated exercise keeps its hints and draft when the other direction is
         : new Response(null, { status: 503 });
     },
   );
+  await setImmediate();
+  assert.deepEqual(generations, []);
   await page.click("Skip");
   await page.click("Hint");
   page.type("毎朝");

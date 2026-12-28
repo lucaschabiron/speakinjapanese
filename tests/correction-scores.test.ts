@@ -118,6 +118,7 @@ async function practice(t: TestContext, direction: Direction) {
     ]),
     async (url, init) => {
       if (url === "/api/user-stats") return stats();
+      if (url === "/api/generate-sentence") return new Response(null, { status: 503 });
       assert.equal(url, "/api/correct-translation");
       const response = await POST(
         new NextRequest("https://example.test" + url, {

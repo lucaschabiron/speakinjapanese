@@ -67,6 +67,45 @@ async function post(path: string, data: object, method = "POST") {
   });
 }
 
+async function generateOrFallback(
+  direction: Direction,
+  level: number,
+  index: number,
+  previous?: string,
+): Promise<Exercise> {
+  let notice = "Using a saved exercise while generation is unavailable.";
+  try {
+    const response = await post("generate-sentence", {
+      translationDirection: direction,
+      userLevel: level,
+    });
+    if (response.ok) {
+      const sentence: GeneratedSentence = await response.json();
+      if (
+        sentence.language === (direction === "jp-to-en" ? "ja" : "en") &&
+        sentence.text?.trim() &&
+        sentence.text !== previous
+      ) {
+        return { sentence };
+      }
+    } else if (response.status === 429) {
+      notice =
+        "Using the practice library until your hourly generation limit resets.";
+    }
+  } catch {
+    // Timeouts and unreadable responses use the same local fallback.
+  }
+  return { sentence: practiceSentence(direction, level, index, previous), notice };
+}
+
+function preference(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 async function getStats(): Promise<UserStats | null> {
   const response = await fetch("/api/user-stats", {
     cache: "no-store",
@@ -96,12 +135,11 @@ export default function Home() {
   const [placement, setPlacement] = useState(defaultPlacement);
   const [modal, setModal] = useState<"auth" | "profile" | "test" | null>(null);
   const [direction, setDirection] = useState<Direction>("en-to-jp");
-  const [sentence, setSentence] = useState(() =>
-    practiceSentence("en-to-jp", defaultPlacement.level, 0),
-  );
+  const [sentence, setSentence] = useState<GeneratedSentence | null>(null);
   const [answer, setAnswer] = useState("");
   const [kana, setKana] = useState(true);
-  const [busy, setBusy] = useState<"next" | "checking" | null>(null);
+  const [action, setAction] = useState<"next" | "checking" | null>(null);
+  const busy = sentence ? action : "opening";
   const [feedback, setFeedback] = useState<Feedback>({
     view: "editing",
     last: null,
@@ -112,13 +150,14 @@ export default function Home() {
   const [accountError, setAccountError] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const index = useRef(0);
-  const touched = useRef(false);
+  // React may batch several clicks before rendering the disabled controls.
+  const generating = useRef(false);
   const composing = useRef(false);
   const writing = direction === "en-to-jp";
   const level = stats ? getRankDifficultyScore(stats.rank) : placement.level;
-  const hints = sentence.hints?.length
+  const hints = sentence?.hints?.length
     ? sentence.hints
-    : sentence.grammarPointsUsed
+    : (sentence?.grammarPointsUsed ?? [])
         .map((id) => getGrammarPointById(id)?.description)
         .filter(Boolean);
   const { view, last } = feedback;
@@ -131,64 +170,101 @@ export default function Home() {
   useEffect(() => {
     let cancelled = false;
     async function initialize() {
-      const saved = readPlacementResult(
-        localStorage.getItem(PLACEMENT_STORAGE_KEY),
-      );
+      const saved = readPlacementResult(preference(PLACEMENT_STORAGE_KEY));
       const answers = readPlacementAnswers(
-        localStorage.getItem(PLACEMENT_ANSWERS_STORAGE_KEY),
+        preference(PLACEMENT_ANSWERS_STORAGE_KEY),
       );
       const mode =
-        localStorage.getItem("sj-direction") === "jp-to-en"
-          ? "jp-to-en"
-          : "en-to-jp";
+        preference("sj-direction") === "jp-to-en" ? "jp-to-en" : "en-to-jp";
       setPlacement(saved);
-      if (!touched.current) {
-        setDirection(mode);
-        setKana(localStorage.getItem("sj-kana") !== "off");
-        index.current = 0;
-        setSentence(practiceSentence(mode, saved.level, index.current));
-      }
-      let account = await getStats();
-      if (cancelled) return;
-      if (
-        account &&
-        !account.totalAttempts &&
-        account.placementLevel === defaultPlacement.level &&
-        answers.length
-      ) {
-        account = await saveToAccount(saved, answers);
+      setDirection(mode);
+      setKana(preference("sj-kana") !== "off");
+      let account: UserStats | null = null;
+      try {
+        account = await getStats();
+        if (cancelled) return;
+        if (
+          account &&
+          !account.totalAttempts &&
+          account.placementLevel === defaultPlacement.level &&
+          answers.length
+        ) {
+          account = await saveToAccount(saved, answers);
+        }
+      } catch {
+        if (!cancelled) setAccountError(true);
       }
       if (cancelled) return;
       setStats(account);
-      if (account && !touched.current) {
-        const start = getRankDifficultyScore(account.rank);
-        index.current = account.totalAttempts;
-        setSentence(practiceSentence(mode, start, index.current));
+      if (!account) {
+        setSentence(practiceSentence(mode, saved.level, 0));
+        return;
       }
+      index.current = account.totalAttempts;
+      const exercise = await generateOrFallback(
+        mode,
+        getRankDifficultyScore(account.rank),
+        index.current,
+      );
+      if (cancelled) return;
+      setSentence(exercise.sentence);
+      setNotice(exercise.notice ?? "");
     }
-    initialize().catch(() => {
-      if (!cancelled) setAccountError(true);
-    });
+    void initialize();
     return () => {
       cancelled = true;
     };
   }, []);
 
-  function openExercise(exercise: Exercise, focusAnswer = false) {
-    touched.current = true;
-    setSentence(exercise.sentence);
-    setFeedback(exercise.feedback ?? { view: "editing", last: null });
-    setAnswer(exercise.answer ?? "");
-    setHintCount(exercise.hintCount ?? 0);
-    setNotice(exercise.notice ?? "");
-    if (exercise.feedback && exercise.feedback.view !== "editing") return;
+  function openExercise(exercise: Exercise | null, focusAnswer = false) {
+    setSentence(exercise?.sentence ?? null);
+    setFeedback(exercise?.feedback ?? { view: "editing", last: null });
+    setAnswer(exercise?.answer ?? "");
+    setHintCount(exercise?.hintCount ?? 0);
+    setNotice(exercise?.notice ?? "");
+    if (!exercise || (exercise.feedback && exercise.feedback.view !== "editing"))
+      return;
     if (focusAnswer || window.matchMedia("(pointer:fine)").matches)
       requestAnimationFrame(() =>
         input.current?.focus({ preventScroll: true }),
       );
   }
 
+  async function requestExercise(
+    mode: Direction,
+    difficulty: number,
+    previous?: string,
+    focusAnswer = false,
+  ) {
+    generating.current = true;
+    if (previous) setAction("next");
+    else openExercise(null);
+    try {
+      const exercise = await generateOrFallback(
+        mode,
+        difficulty,
+        index.current,
+        previous,
+      );
+      openExercise(exercise, focusAnswer);
+    } finally {
+      generating.current = false;
+      setAction(null);
+    }
+  }
+
+  function startExercise(
+    mode: Direction,
+    account: UserStats | null,
+    guestLevel: number,
+  ) {
+    if (account)
+      return requestExercise(mode, getRankDifficultyScore(account.rank));
+    openExercise({ sentence: practiceSentence(mode, guestLevel, index.current) });
+  }
+
   function switchDirection() {
+    if (busy || generating.current || !sentence) return;
     const next = writing ? "jp-to-en" : "en-to-jp";
     // A replay can hide an unfinished revision behind the graded answer.
     const completed = review && answer === review.translation;
@@ -196,48 +272,20 @@ export default function Home() {
       completed ? null : { sentence, answer, feedback, hintCount, notice },
     );
     setDirection(next);
-    openExercise(
-      otherExercise ?? { sentence: practiceSentence(next, level, ++index.current) },
-    );
     try {
       localStorage.setItem("sj-direction", next);
     } catch {
       // Keep using the selected direction for this session if storage is unavailable.
     }
+    if (otherExercise) return openExercise(otherExercise);
+    index.current++;
+    return startExercise(next, stats, placement.level);
   }
 
   async function nextSentence(focusAnswer = false) {
-    if (busy) return;
-    touched.current = true;
-    setBusy("next");
-    const fallback = practiceSentence(
-      direction,
-      level,
-      ++index.current,
-      sentence.text,
-    );
-    try {
-      const response = await post("generate-sentence", {
-        translationDirection: direction,
-        userLevel: level,
-      });
-      const data = response.ok ? await response.json() : null;
-      openExercise(
-        { sentence: data && data.text !== sentence.text ? data : fallback },
-        focusAnswer,
-      );
-      if (!data)
-        setNotice(
-          response.status === 429
-            ? "Using the practice library until your hourly generation limit resets."
-            : "Using a saved exercise while generation is unavailable.",
-        );
-    } catch {
-      openExercise({ sentence: fallback }, focusAnswer);
-      setNotice("Using a saved exercise while generation is unavailable.");
-    } finally {
-      setBusy(null);
-    }
+    if (busy || generating.current || !sentence) return;
+    index.current++;
+    await requestExercise(direction, level, sentence.text, focusAnswer);
     window.scrollTo({ top: 0 });
   }
 
@@ -246,11 +294,11 @@ export default function Home() {
   }
 
   async function checkAnswer() {
-    if (busy || !editing || !answer.trim() || composing.current) return;
+    if (busy || generating.current || !sentence || !editing) return;
+    if (!answer.trim() || composing.current) return;
     const translation = writing && kana ? toKana(answer.trim()) : answer.trim();
     if (translation === last?.translation) return showLastCorrection();
-    setBusy("checking");
-    touched.current = true;
+    setAction("checking");
     setAnswer(translation);
     try {
       const response = await post("correct-translation", {
@@ -297,7 +345,7 @@ export default function Home() {
         note: "Could not connect. Compare with the example or try again.",
       });
     } finally {
-      setBusy(null);
+      setAction(null);
     }
   }
 
@@ -329,11 +377,10 @@ export default function Home() {
     selected: PlacementResult,
     answers: PlacementAnswerRecord[],
   ) {
-    let start = selected.level;
+    let account: UserStats | null = null;
     if (stats) {
-      const account = await saveToAccount(selected, answers);
+      account = await saveToAccount(selected, answers);
       setStats(account);
-      if (account) start = getRankDifficultyScore(account.rank);
     } else {
       localStorage.setItem(
         PLACEMENT_STORAGE_KEY,
@@ -348,11 +395,10 @@ export default function Home() {
     setModal(null);
     index.current = 0;
     setOtherExercise(null);
-    openExercise({ sentence: practiceSentence(direction, start, 0) });
+    await startExercise(direction, account, selected.level);
   }
 
   function changeAnswer(event: React.ChangeEvent<HTMLTextAreaElement>) {
-    touched.current = true;
     const { value, selectionStart } = event.target;
     if (!writing || !kana || composing.current) return setAnswer(value);
     const prefix = toKana(value.slice(0, selectionStart), { IMEMode: true });
@@ -437,8 +483,12 @@ export default function Home() {
                     : "Hide hints"}
               </button>
             </div>
-            <p aria-live="polite" lang={sentence.language} className="prompt">
-              {sentence.text}
+            <p
+              aria-live="polite"
+              lang={sentence?.language ?? "en"}
+              className="prompt"
+            >
+              {sentence?.text ?? "Loading sentence…"}
             </p>
             {hintCount > 0 && (
               <div className="note mb-4">
@@ -487,7 +537,6 @@ export default function Home() {
                     aria-checked={kana}
                     disabled={!!busy}
                     onClick={() => {
-                      touched.current = true;
                       setKana(!kana);
                       localStorage.setItem("sj-kana", kana ? "off" : "on");
                       input.current?.focus();
@@ -522,7 +571,7 @@ export default function Home() {
                 </button>
               </div>
             )}
-            {!editing && (
+            {sentence && !editing && (
               <Review
                 sentence={sentence}
                 result={review?.result ?? null}
