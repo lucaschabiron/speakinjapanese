@@ -79,7 +79,6 @@ async function saveToAccount(
   );
   if (!response.ok) throw new Error("Could not save placement");
   localStorage.removeItem(PLACEMENT_ANSWERS_STORAGE_KEY);
-  return getStats();
 }
 
 export default function Home() {
@@ -99,13 +98,17 @@ export default function Home() {
   });
   const [hintCount, setHintCount] = useState(0);
   const [notice, setNotice] = useState("");
-  const [accountError, setAccountError] = useState(false);
+  const [profileStatus, setProfileStatus] = useState<
+    "idle" | "error" | "retrying"
+  >("idle");
+  const profileRequest = useRef(0);
+  // A promotion can arrive while a request for the next sentence is in flight.
+  const profileLevel = useRef<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const index = useRef(0);
   const touched = useRef(false);
   const composing = useRef(false);
   const writing = direction === "en-to-jp";
-  const level = stats ? getRankDifficultyScore(stats.rank) : placement.level;
   const hints = sentence.hints?.length
     ? sentence.hints
     : sentence.grammarPointsUsed
@@ -118,8 +121,34 @@ export default function Home() {
   const canRetry = (review?.result.accuracyScore ?? 0) < 0.95;
   const note = view === "error" ? feedback.note : review?.note ?? "";
 
+  // Only the latest read may replace the profile or report a failure.
+  function beginProfileRead() {
+    const request = ++profileRequest.current;
+    const isCurrent = () => request === profileRequest.current;
+    return {
+      isCurrent,
+      accept(account: UserStats | null) {
+        if (!isCurrent()) return;
+        profileLevel.current = account
+          ? getRankDifficultyScore(account.rank)
+          : null;
+        setStats(account);
+        setProfileStatus("idle");
+        return profileLevel.current;
+      },
+      fail() {
+        if (isCurrent()) setProfileStatus("error");
+      },
+    };
+  }
+
+  function refreshStats() {
+    const read = beginProfileRead();
+    return getStats().then(read.accept, read.fail);
+  }
+
   useEffect(() => {
-    let cancelled = false;
+    const read = beginProfileRead();
     async function initialize() {
       const saved = readPlacementResult(
         localStorage.getItem(PLACEMENT_STORAGE_KEY),
@@ -139,28 +168,26 @@ export default function Home() {
         setSentence(practiceSentence(mode, saved.level, index.current));
       }
       let account = await getStats();
-      if (cancelled) return;
+      if (!read.isCurrent()) return;
       if (
         account &&
         !account.totalAttempts &&
         account.placementLevel === defaultPlacement.level &&
         answers.length
       ) {
-        account = await saveToAccount(saved, answers);
+        await saveToAccount(saved, answers);
+        if (!read.isCurrent()) return;
+        account = await getStats();
       }
-      if (cancelled) return;
-      setStats(account);
-      if (account && !touched.current) {
-        const start = getRankDifficultyScore(account.rank);
+      const start = read.accept(account);
+      if (account && start != null && !touched.current) {
         index.current = account.totalAttempts;
         setSentence(practiceSentence(mode, start, index.current));
       }
     }
-    initialize().catch(() => {
-      if (!cancelled) setAccountError(true);
-    });
+    initialize().catch(read.fail);
     return () => {
-      cancelled = true;
+      profileRequest.current++;
     };
   }, []);
 
@@ -176,6 +203,10 @@ export default function Home() {
       );
   }
 
+  function practiceLevel() {
+    return profileLevel.current ?? placement.level;
+  }
+
   function switchDirection() {
     if (
       answer.length > 0 &&
@@ -187,7 +218,7 @@ export default function Home() {
     }
     const next = writing ? "jp-to-en" : "en-to-jp";
     setDirection(next);
-    setSentence(practiceSentence(next, level, ++index.current));
+    setSentence(practiceSentence(next, practiceLevel(), ++index.current));
     reset();
     try {
       localStorage.setItem("sj-direction", next);
@@ -200,19 +231,16 @@ export default function Home() {
     if (busy) return;
     touched.current = true;
     setBusy("next");
-    const fallback = practiceSentence(
-      direction,
-      level,
-      ++index.current,
-      sentence.text,
-    );
+    const nextIndex = ++index.current;
+    const fallback = () =>
+      practiceSentence(direction, practiceLevel(), nextIndex, sentence.text);
     try {
       const response = await post("generate-sentence", {
         translationDirection: direction,
-        userLevel: level,
+        userLevel: practiceLevel(),
       });
       const data = response.ok ? await response.json() : null;
-      setSentence(data && data.text !== sentence.text ? data : fallback);
+      setSentence(data && data.text !== sentence.text ? data : fallback());
       reset(focusAnswer);
       if (!data)
         setNotice(
@@ -221,7 +249,7 @@ export default function Home() {
             : "Using a saved exercise while generation is unavailable.",
         );
     } catch {
-      setSentence(fallback);
+      setSentence(fallback());
       reset(focusAnswer);
       setNotice("Using a saved exercise while generation is unavailable.");
     } finally {
@@ -274,11 +302,7 @@ export default function Home() {
               : "",
         },
       });
-      if (stats || result.progressUpdate) {
-        getStats()
-          .then(setStats)
-          .catch(() => setAccountError(true));
-      }
+      if (stats || result.progressUpdate) void refreshStats();
     } catch {
       setFeedback({
         view: "error",
@@ -320,9 +344,10 @@ export default function Home() {
   ) {
     let start = selected.level;
     if (stats) {
-      const account = await saveToAccount(selected, answers);
-      setStats(account);
-      if (account) start = getRankDifficultyScore(account.rank);
+      await saveToAccount(selected, answers);
+      const level = await refreshStats();
+      if (level === undefined) throw new Error("Could not load profile");
+      start = level ?? selected.level;
     } else {
       localStorage.setItem(
         PLACEMENT_STORAGE_KEY,
@@ -383,8 +408,23 @@ export default function Home() {
         </div>
       </header>
       <main className="practice">
-        {accountError && (
-          <p role="alert">Could not load your account. Refresh to reconnect.</p>
+        {profileStatus !== "idle" && (
+          <p role="alert">
+            Could not load your profile.{" "}
+            <button
+              type="button"
+              className="link underline"
+              disabled={profileStatus === "retrying"}
+              onClick={() => {
+                setProfileStatus("retrying");
+                return refreshStats();
+              }}
+            >
+              {profileStatus === "retrying"
+                ? "Loading profile…"
+                : "Retry loading profile"}
+            </button>
+          </p>
         )}
         <article>
           <div className="landscape">
