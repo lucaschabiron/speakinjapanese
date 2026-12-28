@@ -123,6 +123,36 @@ for (const [initial, next, source, target, answer] of [
   ["en-to-jp", "jp-to-en", "ja", "en", "I study Japanese."],
   ["jp-to-en", "en-to-jp", "en", "ja", "日本語を勉強します。"],
 ] as const) {
+  test(`repeated switches keep both prompts until ${next} is checked`, async (t) => {
+    const page = practicePage(t, initial, true);
+    await page.load();
+    const prompt = () => page.render()("prompt").children;
+    const first = prompt();
+    await page.click(toggle[initial]);
+    const second = prompt();
+    for (let i = 0; i < 10; i++) {
+      await page.click(toggle[next]);
+      assert.equal(prompt(), first);
+      await page.click(toggle[initial]);
+      assert.equal(prompt(), second);
+    }
+    assert.deepEqual(page.requests, []);
+
+    page.render()(input).onChange!({
+      target: { value: answer, selectionStart: answer.length },
+    });
+    await page.click("Check answer");
+    await page.click(toggle[next]);
+    assert.equal(prompt(), first);
+    await page.click(toggle[initial]);
+    assert.notEqual(prompt(), second);
+    assert.equal(page.render()(input).value, "");
+    assert.deepEqual(
+      page.requests.map(({ path }) => path),
+      ["/api/correct-translation"],
+    );
+  });
+
   test(`switching to ${next} survives reload`, async (t) => {
     const page = practicePage(t, initial, true);
     await page.load();

@@ -23,6 +23,7 @@ import AuthModal from "@/components/AuthModal";
 import { ProfileModal, type UserStats } from "@/components/ProfileModal";
 import { PlacementTest } from "@/components/PlacementTest";
 import { Review, type Result } from "@/components/Review";
+import type { GeneratedSentence } from "@/lib/openai";
 import { practiceSentence, type Direction } from "@/lib/practice";
 import {
   PLACEMENT_ANSWERS_STORAGE_KEY,
@@ -48,6 +49,14 @@ type Feedback =
   | { view: "editing"; last: Correction | null }
   | { view: "review" | "replay"; last: Correction }
   | { view: "error"; last: Correction | null; note: string };
+
+type Exercise = {
+  sentence: GeneratedSentence;
+  answer?: string;
+  feedback?: Feedback;
+  hintCount?: number;
+  notice?: string;
+};
 
 async function post(path: string, data: object, method = "POST") {
   return fetch("/api/" + path, {
@@ -99,6 +108,7 @@ export default function Home() {
   });
   const [hintCount, setHintCount] = useState(0);
   const [notice, setNotice] = useState("");
+  const [otherExercise, setOtherExercise] = useState<Exercise | null>(null);
   const [accountError, setAccountError] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const index = useRef(0);
@@ -164,12 +174,14 @@ export default function Home() {
     };
   }, []);
 
-  function reset(focusAnswer = false) {
+  function openExercise(exercise: Exercise, focusAnswer = false) {
     touched.current = true;
-    setFeedback({ view: "editing", last: null });
-    setAnswer("");
-    setHintCount(0);
-    setNotice("");
+    setSentence(exercise.sentence);
+    setFeedback(exercise.feedback ?? { view: "editing", last: null });
+    setAnswer(exercise.answer ?? "");
+    setHintCount(exercise.hintCount ?? 0);
+    setNotice(exercise.notice ?? "");
+    if (exercise.feedback && exercise.feedback.view !== "editing") return;
     if (focusAnswer || window.matchMedia("(pointer:fine)").matches)
       requestAnimationFrame(() =>
         input.current?.focus({ preventScroll: true }),
@@ -177,18 +189,16 @@ export default function Home() {
   }
 
   function switchDirection() {
-    if (
-      answer.length > 0 &&
-      (!review || answer.trim() !== review.translation) &&
-      !window.confirm("Switch translation direction and discard your current answer?")
-    ) {
-      input.current?.focus({ preventScroll: true });
-      return;
-    }
     const next = writing ? "jp-to-en" : "en-to-jp";
+    // A replay can hide an unfinished revision behind the graded answer.
+    const completed = review && answer === review.translation;
+    setOtherExercise(
+      completed ? null : { sentence, answer, feedback, hintCount, notice },
+    );
     setDirection(next);
-    setSentence(practiceSentence(next, level, ++index.current));
-    reset();
+    openExercise(
+      otherExercise ?? { sentence: practiceSentence(next, level, ++index.current) },
+    );
     try {
       localStorage.setItem("sj-direction", next);
     } catch {
@@ -212,8 +222,10 @@ export default function Home() {
         userLevel: level,
       });
       const data = response.ok ? await response.json() : null;
-      setSentence(data && data.text !== sentence.text ? data : fallback);
-      reset(focusAnswer);
+      openExercise(
+        { sentence: data && data.text !== sentence.text ? data : fallback },
+        focusAnswer,
+      );
       if (!data)
         setNotice(
           response.status === 429
@@ -221,8 +233,7 @@ export default function Home() {
             : "Using a saved exercise while generation is unavailable.",
         );
     } catch {
-      setSentence(fallback);
-      reset(focusAnswer);
+      openExercise({ sentence: fallback }, focusAnswer);
       setNotice("Using a saved exercise while generation is unavailable.");
     } finally {
       setBusy(null);
@@ -336,8 +347,8 @@ export default function Home() {
     setPlacement(selected);
     setModal(null);
     index.current = 0;
-    setSentence(practiceSentence(direction, start, 0));
-    reset();
+    setOtherExercise(null);
+    openExercise({ sentence: practiceSentence(direction, start, 0) });
   }
 
   function changeAnswer(event: React.ChangeEvent<HTMLTextAreaElement>) {
