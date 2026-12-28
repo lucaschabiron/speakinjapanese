@@ -49,6 +49,8 @@ for (const direction of ["jp-to-en", "en-to-jp"] as const) {
           if (url === "/api/user-stats") {
             return Response.json({ rank: exercise.rank, totalAttempts: index });
           }
+          if (url === "/api/generate-sentence")
+            return new Response(null, { status: 503 });
           assert.equal(url, "/api/correct-translation");
           submissions.push(JSON.parse(String(init.body)).grammarPointsUsed);
           return Response.json({

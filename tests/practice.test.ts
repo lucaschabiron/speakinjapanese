@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { NextRequest } from "next/server";
 import { POST as generate } from "../src/app/api/generate-sentence/route";
 import { POST as correct } from "../src/app/api/correct-translation/route";
@@ -156,7 +157,7 @@ test("guest practice keeps the suggested rank in both directions on reload", () 
 });
 
 for (const direction of ["en-to-jp", "jp-to-en"] as const) {
-  test(`guest placement survives interaction before stats load (${direction})`, async () => {
+  test(`guest practice restores placement and direction after the account check (${direction})`, async () => {
     const { result, answers } = replayPlacement(["n5-a"]);
     const rank = placementRank(result.level);
     const pool = practiceCorpus.filter((item) =>
@@ -181,8 +182,8 @@ for (const direction of ["en-to-jp", "jp-to-en"] as const) {
 
     if (writing) {
       const resumed = mountPracticePage(storage);
-      resumed.element("kana").onClick!();
       await resumed.resolveGuest();
+      resumed.element("kana").onClick!();
       assert.equal(resumed.element("prompt").children, prompts[0]);
       assert.equal(resumed.element("kana")["aria-checked"], false);
       resumed.element("kana").onClick!();
@@ -190,18 +191,62 @@ for (const direction of ["en-to-jp", "jp-to-en"] as const) {
     }
 
     const resumed = mountPracticePage(storage);
+    assert.equal(resumed.element("switch").disabled, true);
+    await resumed.resolveGuest();
     resumed.element("switch").onClick!();
     const switched = resumed.element("prompt").children;
-    await resumed.resolveGuest();
-    assert.equal(resumed.element("prompt").children, switched);
     assert.ok(
       reverse.includes(String(switched)),
       `Expected a ${rank} exercise after switching, got ${switched}`,
     );
     resumed.element("switch").onClick!();
     assert.ok(prompts.includes(String(resumed.element("prompt").children)));
+
+    const updated = replayPlacement([]);
+    await resumed.startPracticing(updated.result, updated.answers);
+    resumed.element("switch").onClick!();
+    const opposite = writing ? "jp-to-en" : "en-to-jp";
+    assert.equal(
+      resumed.element("prompt").children,
+      practiceSentence(opposite, updated.result.level, 1).text,
+    );
   });
 }
+
+test("guest Skip generates on demand and keeps the previous direction's hints and draft", async () => {
+  const generated = {
+    ...practiceSentence("en-to-jp", 25, 0),
+    text: "I have coffee every morning.",
+  };
+  const generations: string[] = [];
+  const page = mountPracticePage(
+    new Map([["sj-kana", "off"]]),
+    async (url, init) => {
+      if (url === "/api/user-stats") return new Response(null, { status: 401 });
+      generations.push(JSON.parse(String(init.body)).translationDirection);
+      return generations.length === 1
+        ? Response.json(generated)
+        : new Response(null, { status: 503 });
+    },
+  );
+  await setImmediate();
+  assert.deepEqual(generations, []);
+  await page.click("Skip");
+  await page.click("Hint");
+  page.type("毎朝");
+  page.element("switch").onClick!();
+  assert.equal(page.input().value, "");
+  assert.ok(page.button("Hint"));
+  await page.click("Skip");
+  const fallback = page.element("prompt").children;
+  page.element("switch").onClick!();
+  assert.equal(page.element("prompt").children, generated.text);
+  assert.equal(page.input().value, "毎朝");
+  assert.ok(page.button("Next hint"));
+  page.element("switch").onClick!();
+  assert.equal(page.element("prompt").children, fallback);
+  assert.deepEqual(generations, ["en-to-jp", "jp-to-en"]);
+});
 
 test("invalid inputs are rejected before contacting a provider", async () => {
   const request = (body: unknown) =>

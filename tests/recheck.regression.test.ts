@@ -115,6 +115,7 @@ for (const submit of ["click", "ctrlKey", "metaKey"] as const) {
     let totalXP = initialXP;
     t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
       requests.push(url);
+      if (url === "/api/generate-sentence") return new Response(null, { status: 503 });
       if (url === "/api/user-stats") {
         const { rank, currentRankProgress } = evaluateRankProgress(snapshots, "N3");
         return Response.json({
@@ -178,6 +179,11 @@ for (const submit of ["click", "ctrlKey", "metaKey"] as const) {
     await setImmediate();
     assert.equal(page.render().find((p) => !!p.result)?.result?.feedback, "Check the verb.");
     assert.deepEqual({ ...profile(), translations }, { ...before, translations: [answer] });
-    assert.deepEqual(requests, ["/api/user-stats", "/api/correct-translation", "/api/user-stats"]);
+    assert.deepEqual(requests, [
+      "/api/user-stats",
+      "/api/generate-sentence",
+      "/api/correct-translation",
+      "/api/user-stats",
+    ]);
   });
 }

@@ -5,10 +5,7 @@ import { mountPracticePage } from "./practice-page";
 
 type ResponseScore = number | "offline" | "limited" | "unavailable";
 
-async function practice(
-  scores: ResponseScore[],
-  confirm?: (message: string) => boolean,
-) {
+async function practice(scores: ResponseScore[]) {
   const submissions: string[] = [];
   const page = mountPracticePage(
     new Map([
@@ -32,7 +29,6 @@ async function practice(
         suggestions: [],
       });
     },
-    confirm,
   );
   await setImmediate();
   const review = () => page.find((props) => props.result !== undefined);
@@ -115,6 +111,11 @@ for (const error of ["unavailable", "limited", "offline"] as const) {
     await page.click("Try again");
     await check("New answer");
     assert.equal(review()?.result, null);
+    const prompt = page.element("prompt").children;
+    page.element("switch").onClick!();
+    page.element("switch").onClick!();
+    assert.equal(page.element("prompt").children, prompt);
+    assert.equal(review()?.result, null);
     await page.click("Try again");
     assert.equal(page.input().value, "New answer");
     await page.click("Check answer");
@@ -157,20 +158,20 @@ test("a failed first check of Japanese input leaves no correction to replay", as
   assert.equal(page.button("View last correction"), undefined);
 });
 
-test("switching direction protects a draft hidden behind the last correction", async (t) => {
-  const confirm = t.mock.fn(() => false);
-  const { page, check } = await practice([0.8], confirm);
+test("switching direction preserves a draft hidden behind the last correction", async () => {
+  const { page, check, submissions } = await practice([0.8]);
   await check("First answer");
   await page.click("Try again");
   page.type("Unfinished revision");
   await page.click("View last correction");
   page.element("switch").onClick!();
-  assert.equal(confirm.mock.callCount(), 1);
+  assert.equal(page.input().value, "");
+  page.type("日本語");
+  page.element("switch").onClick!();
   assert.equal(page.input().value, "First answer");
   await page.click("Back to editing");
   assert.equal(page.input().value, "Unfinished revision");
-  confirm.mock.mockImplementation(() => true);
   page.element("switch").onClick!();
-  assert.equal(confirm.mock.callCount(), 2);
-  assert.equal(page.input().value, "");
+  assert.equal(page.input().value, "日本語");
+  assert.deepEqual(submissions, ["First answer"]);
 });

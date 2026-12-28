@@ -1,36 +1,34 @@
-import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
-import assert from 'node:assert/strict';
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { require as tsxRequire } from "tsx/cjs/api";
 
-// Execute the actual initialization body with deterministic browser/state doubles.
-const page = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
-const body = page.split('async function initialize() {')[1].split('\n    initialize().catch')[0];
-const initialize = new Function('context', `with (context) { return (async function initialize() {${body})(); }`);
+// Use the real page callbacks both in the TS suite and with node --test.
+const { mountPracticePage } = tsxRequire("./practice-page.ts", import.meta.url);
+const { practiceSentence } = tsxRequire("../src/lib/practice.ts", import.meta.url);
 
-for (const mode of ['jp-to-en', 'en-to-jp']) {
-  test(`restore ${mode} while account retrieval is pending and fails`, async () => {
-    const state = {};
-    let reject;
-    const pending = new Promise((_, fail) => { reject = fail; });
-    const saved = { level: 75 };
-    const context = {
-      localStorage: { getItem: key => ({ 'sj-direction': mode, 'sj-kana': 'off' })[key] },
-      PLACEMENT_STORAGE_KEY: 'placement', PLACEMENT_ANSWERS_STORAGE_KEY: 'answers',
-      readPlacementResult: () => saved, readPlacementAnswers: () => [],
-      getStats: () => pending, cancelled: false, touched: { current: false },
-      index: { current: 0 }, defaultPlacement: { level: 25 },
-      setPlacement: value => { state.placement = value; },
-      setDirection: value => { state.direction = value; },
-      setKana: value => { state.kana = value; },
-      setSentence: value => { state.sentence = value; },
-      practiceSentence: (...args) => args,
-    };
-    const outcome = initialize(context);
-    const expected = { placement: saved, direction: mode, kana: false, sentence: [mode, 75, 0] };
-    const immediateState = { ...state };
-    reject(new Error('offline'));
-    await assert.rejects(outcome, /offline/);
-    assert.deepEqual(immediateState, expected);
-    assert.deepEqual(state, expected);
+for (const mode of ["jp-to-en", "en-to-jp"]) {
+  test(`restore ${mode} and the saved level when the account check fails`, async () => {
+    const requests = [];
+    const storage = new Map([
+      ["sj-direction", mode],
+      ["sj-kana", "off"],
+      ["sj-placement-result", JSON.stringify({ level: 75 })],
+    ]);
+    const page = mountPracticePage(storage, async (url) => {
+      requests.push(url);
+      throw new Error("Offline");
+    });
+
+    assert.equal(page.element("prompt").children, "Loading sentence…");
+    assert.equal(page.input().readOnly, true);
+    if (mode === "en-to-jp")
+      assert.equal(page.element("kana")["aria-checked"], false);
+
+    await setImmediate();
+    assert.ok(page.find((props) => props.role === "alert"));
+    assert.equal(page.element("prompt").children, practiceSentence(mode, 75, 0).text);
+    assert.equal(page.input().readOnly, false);
+    assert.deepEqual(requests, ["/api/user-stats"]);
   });
 }

@@ -148,6 +148,7 @@ for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
     const storage = new Map([[PLACEMENT_STORAGE_KEY, '{"level":55}']]);
     let placementLevel = 55;
     const saves: number[] = [];
+    const generations: { translationDirection: string; userLevel: number }[] = [];
     const corrections: unknown[] = [];
     const requests: string[] = [];
     t.mock.method(
@@ -169,6 +170,10 @@ for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
           });
         }
         const body = JSON.parse(String(init.body));
+        if (path === "/api/generate-sentence") {
+          generations.push(body);
+          return new Response(null, { status: 503 });
+        }
         if (path === "/api/placement") {
           assert.deepEqual(body, {
             stage: 0,
@@ -224,13 +229,18 @@ for (const scenario of ["en-to-jp", "jp-to-en", "guest", "retry"] as const) {
     }
     const page = render();
     assert.ok(!page.some((el) => el.type === PlacementTest));
-    assert.ok(!requests.includes("/api/generate-sentence"));
     if (guest) {
+      assert.deepEqual(generations, []);
       assert.deepEqual(saves, []);
       const saved = JSON.parse(storage.get(PLACEMENT_STORAGE_KEY)!);
       assert.equal(saved.level, 20);
       assert.equal(placementRank(saved.level), "N5");
     } else {
+      assert.equal(generations.length, reading ? 3 : 2);
+      assert.deepEqual(generations.at(-1), {
+        translationDirection: reading ? "jp-to-en" : "en-to-jp",
+        userLevel: 40,
+      });
       assert.equal(saves.length, scenario === "retry" ? 2 : 1);
       assert.ok(saves.every((level) => level === placementLevel));
       assert.equal(placementLevel, 20);
