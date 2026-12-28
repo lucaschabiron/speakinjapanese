@@ -414,9 +414,10 @@ export default function Home() {
                 className="hint"
                 disabled={!!busy}
                 aria-expanded={hintCount > 0}
-                onClick={() =>
-                  setHintCount(hintCount < hints.length ? hintCount + 1 : 0)
-                }
+                onClick={() => {
+                  touched.current = true;
+                  setHintCount(hintCount < hints.length ? hintCount + 1 : 0);
+                }}
               >
                 <Lightbulb size={17} />
                 {hintCount === 0
