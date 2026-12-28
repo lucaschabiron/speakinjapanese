@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import type { UserStats } from "../src/components/ProfileModal";
 import type { Result } from "../src/components/Review";
 import * as grammar from "../src/data/grammarPoints";
 import * as placement from "../src/lib/placement";
@@ -24,6 +25,8 @@ type Props = {
   className?: string;
   role?: string;
   children?: unknown;
+  stats?: UserStats;
+  onClose?: () => void;
   result?: Result | null;
   previous?: number;
   note?: string;
