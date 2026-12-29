@@ -235,6 +235,36 @@ export const practiceCorpus: PracticeSentence[] = [
     topic: "work",
   },
   {
+    id: "n2-5",
+    japanese: "小学生のころは、よく祖父と釣りに行ったものだ。",
+    english: [
+      "When I was in elementary school, I used to go fishing with my grandfather.",
+      "Back in primary school, I would often go fishing with my grandpa.",
+    ],
+    grammarPointsUsed: ["mono_expressions"],
+    difficulty: 7,
+    topic: "childhood",
+    hints: [
+      "The speaker is looking back on a past habit.",
+      "A verb in the た form followed by ものだ gives the memory a nostalgic tone.",
+    ],
+  },
+  {
+    id: "n2-6",
+    japanese: "遠くに住む友人から手紙が届くのは、うれしいものだ。",
+    english: [
+      "It really is a joy to get a letter from a friend who lives far away.",
+      "How nice it is to receive a letter from a friend who lives far away!",
+    ],
+    grammarPointsUsed: ["mono_expressions"],
+    difficulty: 7,
+    topic: "friendship",
+    hints: [
+      "The speaker expresses delight at receiving a letter.",
+      "After an い-adjective, ものだ adds emphasis to a feeling.",
+    ],
+  },
+  {
     id: "n1-1",
     japanese: "結果いかんによらず、最後まで責任を持って対応します。",
     english: [

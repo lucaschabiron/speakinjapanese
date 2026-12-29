@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateSentence } from "@/lib/openai";
-import { grammarPoints } from "@/data/grammarPoints";
+import { getGrammarPointsByLevel, grammarPoints } from "@/data/grammarPoints";
 import { AUTH_COOKIE_NAME, validateAuthSession } from "@/lib/auth";
 import {
   getUserLearningProfile,
@@ -15,7 +15,8 @@ import {
 function getDefaultGrammarPointsForLevel(userLevel: number): string[] {
   if (userLevel >= 85)
     return ["literary_forms", "advanced_conditionals", "business_keigo"];
-  if (userLevel >= 70) return ["humble_keigo", "tokoro", "wake"];
+  if (userLevel >= 70)
+    return getGrammarPointsByLevel("N2").map((point) => point.id);
   if (userLevel >= 55) {
     return ["passive_form", "noni", "tame_ni"];
   }
