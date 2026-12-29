@@ -272,8 +272,8 @@ export const grammarPoints: GrammarPoint[] = [
     name: 'もの expressions',
     jlptLevel: 'N2',
     category: 'sentence_patterns',
-    description: 'Explanatory/emotional expressions',
-    examples: ['当然のもの', '困ったもの']
+    description: 'After a verb in the た form, ものだ recalls a past habit. After an い-adjective, it can emphasize a feeling.',
+    examples: ['昔はよくこの道を歩いたものだ。時がたつのは早いものだ。', '友達はありがたいものだ。']
   },
   {
     id: 'wake',
