@@ -3,6 +3,7 @@ export interface PracticeSentence {
   japanese: string;
   english: string[];
   grammarPointsUsed: string[];
+  grammarNotes?: Record<string, { construction: string; explanation: string }>;
   difficulty: number;
   topic: string;
   hints?: string[];
@@ -161,6 +162,13 @@ export const practiceCorpus: PracticeSentence[] = [
     japanese: "先生にその質問を聞かれました。",
     english: ["I was asked that question by the teacher."],
     grammarPointsUsed: ["passive_form", "particle_wo"],
+    grammarNotes: {
+      passive_form: {
+        construction: "聞く → 聞かれる → 聞かれました",
+        explanation:
+          "聞かれました is the polite past of the passive. In 先生に, に marks who acts. The teacher asks the question. The speaker is asked, even though “I” is left out.",
+      },
+    },
     difficulty: 5,
     topic: "school",
   },
@@ -169,6 +177,18 @@ export const practiceCorpus: PracticeSentence[] = [
     japanese: "母は私に野菜を食べさせようとします。",
     english: ["My mother tries to make me eat vegetables."],
     grammarPointsUsed: ["causative_form", "volitional", "particle_wo"],
+    grammarNotes: {
+      causative_form: {
+        construction: "食べる → 食べさせる → 食べさせようとします",
+        explanation:
+          "The mother tries to make the speaker eat vegetables. 母は tells us who is trying. In 私に, に marks the speaker as the person expected to eat.",
+      },
+      volitional: {
+        construction: "食べさせよう + とします",
+        explanation:
+          "The volitional form followed by とします means “tries to.” We don’t know whether the speaker actually eats the vegetables.",
+      },
+    },
     difficulty: 6,
     topic: "food",
   },
@@ -180,6 +200,13 @@ export const practiceCorpus: PracticeSentence[] = [
       "I was forced to clean the classroom after school.",
     ],
     grammarPointsUsed: ["causative_passive"],
+    grammarNotes: {
+      causative_passive: {
+        construction: "掃除する → 掃除させる → 掃除させられる → 掃除させられました",
+        explanation:
+          "The speaker was forced to clean the classroom. The causative passive tells us that the implied “I” had no choice. The sentence does not say who gave the order.",
+      },
+    },
     difficulty: 6,
     topic: "school",
     hints: ["The speaker had no choice about doing the cleaning."],

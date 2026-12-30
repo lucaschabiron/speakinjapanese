@@ -1,15 +1,16 @@
-import { practiceCorpus } from "@/data/practiceCorpus";
+import { practiceCorpus, type PracticeSentence } from "@/data/practiceCorpus";
 import type { GeneratedSentence } from "./openai";
 import { placementRank } from "./placement";
 
 export type Direction = "en-to-jp" | "jp-to-en";
+export type Exercise = GeneratedSentence & Pick<PracticeSentence, "grammarNotes">;
 
 export function practiceSentence(
   direction: Direction,
   level: number,
   index: number,
   previous?: string,
-): GeneratedSentence {
+): Exercise {
   const rank = placementRank(level).toLowerCase();
   const pool = practiceCorpus.filter(
     (item) =>
@@ -27,6 +28,7 @@ export function practiceSentence(
     language: writing ? "en" : "ja",
     expectedTranslations: writing ? [item.japanese] : item.english,
     grammarPointsUsed: item.grammarPointsUsed,
+    grammarNotes: item.grammarNotes,
     topic: item.topic,
     hints: item.hints,
     difficulty: item.difficulty,

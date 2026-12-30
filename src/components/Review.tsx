@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { TranslationCorrection, GeneratedSentence } from "@/lib/openai";
+import type { TranslationCorrection } from "@/lib/openai";
+import type { Exercise } from "@/lib/practice";
 import { getGrammarPointById } from "@/data/grammarPoints";
 
 export type Result = TranslationCorrection & {
@@ -16,7 +17,7 @@ export function Review({
   note,
   previous,
 }: {
-  sentence: GeneratedSentence;
+  sentence: Exercise;
   result: Result | null;
   note: string;
   previous?: number;
@@ -148,12 +149,21 @@ export function Review({
         <summary>Grammar notes</summary>
         {sentence.grammarPointsUsed.map((id) => {
           const point = getGrammarPointById(id);
+          const context = sentence.grammarNotes?.[id];
           return (
             point && (
               <p key={id}>
                 <strong>{point.name}</strong> · {point.description}
                 <br />
-                <span lang="ja">{point.examples[0]}</span>
+                <span lang="ja">
+                  {context?.construction ?? point.examples[0]}
+                </span>
+                {context && (
+                  <>
+                    <br />
+                    {context.explanation}
+                  </>
+                )}
               </p>
             )
           );
