@@ -23,6 +23,7 @@ import AuthModal from "@/components/AuthModal";
 import { ProfileModal, type UserStats } from "@/components/ProfileModal";
 import { PlacementTest } from "@/components/PlacementTest";
 import { Review, type Result } from "@/components/Review";
+import type { GeneratedSentence } from "@/lib/openai";
 import { practiceSentence, type Direction } from "@/lib/practice";
 import {
   PLACEMENT_ANSWERS_STORAGE_KEY,
@@ -48,6 +49,24 @@ type Feedback =
   | { view: "editing"; last: Correction | null }
   | { view: "review" | "replay"; last: Correction }
   | { view: "error"; last: Correction | null; note: string };
+
+type Exercise = {
+  sentence: GeneratedSentence;
+  answer: string;
+  hintCount: number;
+  notice: string;
+  feedback: Feedback;
+};
+
+function newExercise(sentence: GeneratedSentence, notice = ""): Exercise {
+  return {
+    sentence,
+    answer: "",
+    hintCount: 0,
+    notice,
+    feedback: { view: "editing", last: null },
+  };
+}
 
 async function post(path: string, data: object, method = "POST") {
   return fetch("/api/" + path, {
@@ -87,21 +106,20 @@ export default function Home() {
   const [placement, setPlacement] = useState(defaultPlacement);
   const [modal, setModal] = useState<"auth" | "profile" | "test" | null>(null);
   const [direction, setDirection] = useState<Direction>("en-to-jp");
-  const [sentence, setSentence] = useState(() =>
-    practiceSentence("en-to-jp", defaultPlacement.level, 0),
+  const [exercise, setExercise] = useState(() =>
+    newExercise(practiceSentence("en-to-jp", defaultPlacement.level, 0)),
   );
-  const [answer, setAnswer] = useState("");
+  const [focus, setFocus] = useState<{
+    name: string;
+    paused: Exercise;
+  } | null>(null);
+  const { sentence, answer, feedback, hintCount, notice } = exercise;
   const [kana, setKana] = useState(true);
   const [busy, setBusy] = useState<"next" | "checking" | null>(null);
-  const [feedback, setFeedback] = useState<Feedback>({
-    view: "editing",
-    last: null,
-  });
-  const [hintCount, setHintCount] = useState(0);
-  const [notice, setNotice] = useState("");
   const [accountError, setAccountError] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const index = useRef(0);
+  const statsVersion = useRef(0);
   const touched = useRef(false);
   const composing = useRef(false);
   const writing = direction === "en-to-jp";
@@ -120,6 +138,10 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
+    function setSentence(initial: GeneratedSentence) {
+      setExercise(newExercise(initial));
+    }
+
     async function initialize() {
       const saved = readPlacementResult(
         localStorage.getItem(PLACEMENT_STORAGE_KEY),
@@ -148,7 +170,7 @@ export default function Home() {
       ) {
         account = await saveToAccount(saved, answers);
       }
-      if (cancelled) return;
+      if (cancelled || statsVersion.current) return;
       setStats(account);
       if (account && !touched.current) {
         const start = getRankDifficultyScore(account.rank);
@@ -164,16 +186,21 @@ export default function Home() {
     };
   }, []);
 
-  function reset(focusAnswer = false) {
+  function openExercise(next: Exercise, focusAnswer = false) {
     touched.current = true;
-    setFeedback({ view: "editing", last: null });
-    setAnswer("");
-    setHintCount(0);
-    setNotice("");
+    setExercise(next);
     if (focusAnswer || window.matchMedia("(pointer:fine)").matches)
       requestAnimationFrame(() =>
         input.current?.focus({ preventScroll: true }),
       );
+  }
+
+  function startFocus(target: GeneratedSentence, name: string) {
+    if (busy || focus) return;
+    setFocus({ name, paused: exercise });
+    setModal(null);
+    openExercise(newExercise(target), true);
+    window.scrollTo({ top: 0 });
   }
 
   function switchDirection() {
@@ -187,8 +214,7 @@ export default function Home() {
     }
     const next = writing ? "jp-to-en" : "en-to-jp";
     setDirection(next);
-    setSentence(practiceSentence(next, level, ++index.current));
-    reset();
+    openExercise(newExercise(practiceSentence(next, level, ++index.current)));
     try {
       localStorage.setItem("sj-direction", next);
     } catch {
@@ -198,6 +224,12 @@ export default function Home() {
 
   async function nextSentence(focusAnswer = false) {
     if (busy) return;
+    if (focus) {
+      setFocus(null);
+      openExercise(focus.paused, focusAnswer);
+      window.scrollTo({ top: 0 });
+      return;
+    }
     touched.current = true;
     setBusy("next");
     const fallback = practiceSentence(
@@ -206,24 +238,22 @@ export default function Home() {
       ++index.current,
       sentence.text,
     );
+    const unavailable = "Using a saved exercise while generation is unavailable.";
     try {
       const response = await post("generate-sentence", {
         translationDirection: direction,
         userLevel: level,
       });
       const data = response.ok ? await response.json() : null;
-      setSentence(data && data.text !== sentence.text ? data : fallback);
-      reset(focusAnswer);
-      if (!data)
-        setNotice(
-          response.status === 429
-            ? "Using the practice library until your hourly generation limit resets."
-            : "Using a saved exercise while generation is unavailable.",
-        );
+      const next = data && data.text !== sentence.text ? data : fallback;
+      const message = data
+        ? ""
+        : response.status === 429
+          ? "Using the practice library until your hourly generation limit resets."
+          : unavailable;
+      openExercise(newExercise(next, message), focusAnswer);
     } catch {
-      setSentence(fallback);
-      reset(focusAnswer);
-      setNotice("Using a saved exercise while generation is unavailable.");
+      openExercise(newExercise(fallback, unavailable), focusAnswer);
     } finally {
       setBusy(null);
     }
@@ -231,7 +261,7 @@ export default function Home() {
   }
 
   function showLastCorrection() {
-    if (last) setFeedback({ view: "replay", last });
+    if (last) setExercise({ ...exercise, feedback: { view: "replay", last } });
   }
 
   async function checkAnswer() {
@@ -240,7 +270,11 @@ export default function Home() {
     if (translation === last?.translation) return showLastCorrection();
     setBusy("checking");
     touched.current = true;
-    setAnswer(translation);
+    const submitted = { ...exercise, answer: translation };
+    setExercise(submitted);
+    function setFeedback(feedback: Feedback) {
+      setExercise({ ...submitted, feedback });
+    }
     try {
       const response = await post("correct-translation", {
         originalText: sentence.text,
@@ -275,9 +309,16 @@ export default function Home() {
         },
       });
       if (stats || result.progressUpdate) {
+        const version = ++statsVersion.current;
         getStats()
-          .then(setStats)
-          .catch(() => setAccountError(true));
+          .then((account) => {
+            if (version !== statsVersion.current) return;
+            setStats(account);
+            setAccountError(false);
+          })
+          .catch(() => {
+            if (version === statsVersion.current) setAccountError(true);
+          });
       }
     } catch {
       setFeedback({
@@ -291,7 +332,7 @@ export default function Home() {
   }
 
   function retry() {
-    setFeedback({ view: "editing", last });
+    setExercise({ ...exercise, feedback: { view: "editing", last } });
     requestAnimationFrame(() => input.current?.focus());
   }
 
@@ -321,6 +362,7 @@ export default function Home() {
     let start = selected.level;
     if (stats) {
       const account = await saveToAccount(selected, answers);
+      statsVersion.current++;
       setStats(account);
       if (account) start = getRankDifficultyScore(account.rank);
     } else {
@@ -336,16 +378,16 @@ export default function Home() {
     setPlacement(selected);
     setModal(null);
     index.current = 0;
-    setSentence(practiceSentence(direction, start, 0));
-    reset();
+    openExercise(newExercise(practiceSentence(direction, start, 0)));
   }
 
   function changeAnswer(event: React.ChangeEvent<HTMLTextAreaElement>) {
     touched.current = true;
     const { value, selectionStart } = event.target;
-    if (!writing || !kana || composing.current) return setAnswer(value);
+    if (!writing || !kana || composing.current)
+      return setExercise({ ...exercise, answer: value });
     const prefix = toKana(value.slice(0, selectionStart), { IMEMode: true });
-    setAnswer(prefix + value.slice(selectionStart));
+    setExercise({ ...exercise, answer: prefix + value.slice(selectionStart) });
     if (selectionStart < value.length)
       requestAnimationFrame(() =>
         input.current?.setSelectionRange(prefix.length, prefix.length),
@@ -397,7 +439,7 @@ export default function Home() {
                   : "Switch translation direction (currently Japanese to English)"
               }
               onClick={switchDirection}
-              disabled={!!busy}
+              disabled={!!busy || !!focus}
             >
               {writing ? "English" : "Japanese"}
               <ArrowLeftRight size={17} />
@@ -405,6 +447,13 @@ export default function Home() {
             </button>
           </div>
           <div className="workbook">
+            {focus && (
+              <p className="note mb-4">
+                <strong>Focused practice · {focus.name}</strong>
+                <br />
+                Choose Resume to return to your original translation.
+              </p>
+            )}
             <div className="row">
               <div className="eyebrow">
                 <BookOpen size={17} />
@@ -415,7 +464,10 @@ export default function Home() {
                 disabled={!!busy}
                 aria-expanded={hintCount > 0}
                 onClick={() =>
-                  setHintCount(hintCount < hints.length ? hintCount + 1 : 0)
+                  setExercise({
+                    ...exercise,
+                    hintCount: hintCount < hints.length ? hintCount + 1 : 0,
+                  })
                 }
               >
                 <Lightbulb size={17} />
@@ -549,7 +601,11 @@ export default function Home() {
                     {busy ? (
                       <LoaderCircle className="animate-spin" size={18} />
                     ) : null}
-                    {busy === "next" ? "Loading next sentence…" : "Next sentence"}
+                    {focus
+                      ? "Resume"
+                      : busy === "next"
+                        ? "Loading next sentence…"
+                        : "Next sentence"}
                     <ArrowRight size={18} />
                   </button>
                 </>
@@ -562,10 +618,12 @@ export default function Home() {
                   >
                     {busy === "next" ? (
                       <LoaderCircle className="animate-spin" size={17} />
+                    ) : focus ? (
+                      <ArrowRight size={17} />
                     ) : (
                       <SkipForward size={17} />
                     )}
-                    Skip
+                    {focus ? "Resume" : "Skip"}
                   </button>
                   <button
                     className="primary"
@@ -593,7 +651,7 @@ export default function Home() {
         <div className="row footer">
           <button
             className="link"
-            disabled={!!busy}
+            disabled={!!busy || !!focus}
             onClick={() => setModal("test")}
           >
             <GraduationCap size={19} />
@@ -603,7 +661,7 @@ export default function Home() {
           <span className="shortcut">
             {!editing ? (
               <>
-                <kbd>N</kbd> Next{" "}
+                <kbd>N</kbd> {focus ? "Resume" : "Next"}{" "}
                 {canRetry && (
                   <>
                     <kbd>R</kbd> Retry
@@ -620,7 +678,11 @@ export default function Home() {
       </main>
       {modal === "auth" && <AuthModal onClose={close} />}
       {modal === "profile" && stats && (
-        <ProfileModal stats={stats} onClose={close} />
+        <ProfileModal
+          stats={stats}
+          onClose={close}
+          practice={busy || focus ? undefined : { direction, start: startFocus }}
+        />
       )}
       {modal === "test" && (
         <PlacementTest autoKana={kana} onClose={close} onSave={savePlacement} />
