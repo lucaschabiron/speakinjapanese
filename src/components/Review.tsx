@@ -13,11 +13,13 @@ export type Result = TranslationCorrection & {
 export function Review({
   sentence,
   result,
+  replay = false,
   note,
   previous,
 }: {
   sentence: GeneratedSentence;
   result: Result | null;
+  replay?: boolean;
   note: string;
   previous?: number;
 }) {
@@ -95,7 +97,7 @@ export function Review({
               progress. You can continue practicing with Next sentence.
             </p>
           )}
-          {result.progressUpdate && (
+          {!replay && result.progressUpdate && (
             <p className="note">
               +{result.progressUpdate.xpGain} XP{" "}
               {change && (

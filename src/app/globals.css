@@ -444,6 +444,24 @@ label {
 .note p + p {
   margin-top: 6px;
 }
+.corrections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.corrections button {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+.corrections button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--soft);
+  color: var(--green);
+}
 .review {
   margin: 24px 0 0;
   display: grid;
