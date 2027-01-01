@@ -41,13 +41,13 @@ type Correction = {
   translation: string;
   result: Result;
   note: string;
-  previous?: number;
 };
 
-type Feedback =
-  | { view: "editing"; last: Correction | null }
-  | { view: "review" | "replay"; last: Correction }
-  | { view: "error"; last: Correction | null; note: string };
+type Feedback = { history: Correction[] } & (
+  | { view: "editing" }
+  | { view: "review" | "replay"; selected: number }
+  | { view: "error"; note: string }
+);
 
 async function post(path: string, data: object, method = "POST") {
   return fetch("/api/" + path, {
@@ -95,7 +95,7 @@ export default function Home() {
   const [busy, setBusy] = useState<"next" | "checking" | null>(null);
   const [feedback, setFeedback] = useState<Feedback>({
     view: "editing",
-    last: null,
+    history: [],
   });
   const [hintCount, setHintCount] = useState(0);
   const [notice, setNotice] = useState("");
@@ -111,11 +111,14 @@ export default function Home() {
     : sentence.grammarPointsUsed
         .map((id) => getGrammarPointById(id)?.description)
         .filter(Boolean);
-  const { view, last } = feedback;
+  const { view, history } = feedback;
   const editing = view === "editing";
-  const review = view === "review" || view === "replay" ? last : null;
+  const selected = "selected" in feedback ? feedback.selected : -1;
+  const review = history[selected];
+  const last = history.at(-1);
+  const showHistory = !editing && history.length > (review ? 1 : 0);
   const displayedAnswer = review?.translation ?? answer;
-  const canRetry = (review?.result.accuracyScore ?? 0) < 0.95;
+  const canRetry = (last?.result.accuracyScore ?? 0) < 0.95;
   const note = view === "error" ? feedback.note : review?.note ?? "";
 
   useEffect(() => {
@@ -166,7 +169,7 @@ export default function Home() {
 
   function reset(focusAnswer = false) {
     touched.current = true;
-    setFeedback({ view: "editing", last: null });
+    setFeedback({ view: "editing", history: [] });
     setAnswer("");
     setHintCount(0);
     setNotice("");
@@ -176,10 +179,14 @@ export default function Home() {
       );
   }
 
+  function correctionIndex(translation: string) {
+    return history.findIndex((entry) => entry.translation === translation);
+  }
+
   function switchDirection() {
     if (
       answer.length > 0 &&
-      (!review || answer.trim() !== review.translation) &&
+      (!review || correctionIndex(answer.trim()) === -1) &&
       !window.confirm("Switch translation direction and discard your current answer?")
     ) {
       input.current?.focus({ preventScroll: true });
@@ -230,14 +237,15 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   }
 
-  function showLastCorrection() {
-    if (last) setFeedback({ view: "replay", last });
+  function replay(selected: number) {
+    setFeedback({ view: "replay", history, selected });
   }
 
   async function checkAnswer() {
     if (busy || !editing || !answer.trim() || composing.current) return;
     const translation = writing && kana ? toKana(answer.trim()) : answer.trim();
-    if (translation === last?.translation) return showLastCorrection();
+    const match = correctionIndex(translation);
+    if (match !== -1) return replay(match);
     setBusy("checking");
     touched.current = true;
     setAnswer(translation);
@@ -253,7 +261,7 @@ export default function Home() {
       if (!response.ok) {
         setFeedback({
           view: "error",
-          last,
+          history,
           note:
             response.status === 429
               ? "Hourly feedback limit reached. Compare your answer below or keep practicing with examples."
@@ -262,17 +270,18 @@ export default function Home() {
         return;
       }
       const result = await response.json();
+      const correction = {
+        translation,
+        result,
+        note:
+          stats && !result.progressUpdate && !result.progressError
+            ? "Your session expired. Sign in to save future answers."
+            : "",
+      };
       setFeedback({
         view: "review",
-        last: {
-          translation,
-          result,
-          previous: last?.result.accuracyScore,
-          note:
-            stats && !result.progressUpdate && !result.progressError
-              ? "Your session expired. Sign in to save future answers."
-              : "",
-        },
+        history: [...history, correction],
+        selected: history.length,
       });
       if (stats || result.progressUpdate) {
         getStats()
@@ -282,7 +291,7 @@ export default function Home() {
     } catch {
       setFeedback({
         view: "error",
-        last,
+        history,
         note: "Could not connect. Compare with the example or try again.",
       });
     } finally {
@@ -291,7 +300,7 @@ export default function Home() {
   }
 
   function retry() {
-    setFeedback({ view: "editing", last });
+    setFeedback({ view: "editing", history });
     requestAnimationFrame(() => input.current?.focus());
   }
 
@@ -504,23 +513,45 @@ export default function Home() {
                 <button
                   className="link mt-1"
                   disabled={!!busy}
-                  onClick={showLastCorrection}
+                  onClick={() => replay(history.length - 1)}
                 >
                   <BookOpen size={16} />
                   View last correction
                 </button>
               </div>
             )}
+            {showHistory && (
+              <div
+                className="corrections"
+                role="group"
+                aria-label="Compare your answers"
+              >
+                {history.map(({ result }, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={i === selected}
+                    disabled={!!busy}
+                    onClick={() => {
+                      if (i !== selected) replay(i);
+                    }}
+                  >
+                    {`Answer ${i + 1} · ${Math.round(result.accuracyScore * 100)}%`}
+                  </button>
+                ))}
+              </div>
+            )}
             {!editing && (
               <Review
                 sentence={sentence}
                 result={review?.result ?? null}
+                replay={view === "replay"}
                 note={
                   view === "replay"
-                    ? `Last correction. No new attempt recorded. ${note}`.trim()
+                    ? `${review === last ? "Last" : "Earlier"} correction. No new attempt recorded. ${note}`.trim()
                     : note
                 }
-                previous={review?.previous}
+                previous={history[selected - 1]?.result.accuracyScore}
               />
             )}
             <p role="status" className="sr-only">
